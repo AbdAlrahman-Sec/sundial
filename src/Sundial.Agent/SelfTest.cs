@@ -88,6 +88,23 @@ internal static class SelfTest
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");
 
+            // WMI through raw COM: Windows' own namespace answers (proves the plumbing LibreHardwareMonitor's is read with);
+            // a namespace that isn't there gives null, not an error.
+            var wmiOk = false;
+            var wmi = new Thread(() =>
+            {
+                Native.CoInitializeEx(0, 0);
+                var cpus = Wmi.Query(@"root\cimv2", "SELECT Name, NumberOfCores FROM Win32_Processor", "Name", "NumberOfCores");
+                wmiOk = cpus is [{ } c, ..] && c["Name"] is string { Length: > 0 } && c["NumberOfCores"] is double n && n >= 1
+                        && Wmi.Query(@"root\NoSuchNamespace", "SELECT * FROM X", "Name") == null;
+            });
+            wmi.Start();
+            wmi.Join();
+            Check(wmiOk, "wmi");
+            Check(Temps.PickCpu([("Core Max", 70), ("CPU Package", 64), ("CPU Core #1", 60)]) == 64
+                  && Temps.PickCpu([("Core (Tctl/Tdie)", 55), ("CCD1 (Tdie)", 50)]) == 55
+                  && Temps.PickCpu([("CPU Core #1", 48), ("CPU Core #2", 52)]) == 52, "cpu temperature pick");
+
             // Sites from browser titles: the site name only.
             foreach (var (title, site) in new (string, string?)[]
             {

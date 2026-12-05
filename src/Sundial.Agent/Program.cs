@@ -73,8 +73,11 @@ internal static unsafe class Program
         }
         if (args.Contains("--temps")) // dev check: every temperature Sundial can read
         {
-            using var t = new Temps();
-            foreach (var (kind, sensor, c) in t.Read()) Console.WriteLine($"{kind} {sensor}: {c:0.0} C");
+            using var t = new Temps(watchCpu: false);
+            CoInitializeEx(0, 0);
+            var cpu = Temps.CpuFromLibreHardwareMonitor();
+            if (cpu.Count == 0) Console.WriteLine("cpu: LibreHardwareMonitor isn't running (no root\\LibreHardwareMonitor in WMI)");
+            foreach (var (kind, sensor, c) in cpu.Concat(t.Read())) Console.WriteLine($"{kind} {sensor}: {c:0.0} C");
             return 0;
         }
         if (args.Contains("--open")) // dev check: the apps that count as open right now

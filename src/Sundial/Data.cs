@@ -512,7 +512,7 @@ public static class Data
     }
 
     public static List<TempSensor> SummarizeTemps(DateTime from, List<(string Kind, string Sensor, DateTime T, double C)> raw) =>
-        raw.GroupBy(s => (s.Kind, s.Sensor)).OrderBy(g => g.Key.Kind == "gpu" ? 0 : 1).ThenBy(g => g.Key.Sensor).Select(g =>
+        raw.GroupBy(s => (s.Kind, s.Sensor)).OrderBy(g => g.Key.Kind switch { "cpu" => 0, "gpu" => 1, _ => 2 }).ThenBy(g => g.Key.Sensor).Select(g =>
         {
             var peak = g.MaxBy(s => s.C);
             var last = g.Last();

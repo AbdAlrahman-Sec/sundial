@@ -1,25 +1,64 @@
 using System.Runtime.InteropServices;
+using static Sundial.Agent.Native;
 
 namespace Sundial.Agent;
 
 // Temperatures Windows hands out without a kernel driver: each GPU (the number Task Manager shows) and each drive
-// that reports one (NVMe, most SATA SSDs). CPU temperature needs a driver reading the processor's registers, so it isn't here.
+// that reports one (NVMe, most SATA SSDs). CPU temperature needs a driver reading the processor's registers, which
+// Sundial won't install: it's read from LibreHardwareMonitor instead, when that is running (it publishes to WMI).
 public sealed unsafe partial class Temps : IDisposable
 {
     readonly List<(uint Handle, string Name)> _gpus = [];
     readonly List<(int Index, string Name)> _drives = [];
+    volatile List<(string, string, double)> _cpus = [];
 
-    public Temps()
+    public Temps(bool watchCpu = true)
     {
         try { OpenGpus(); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
         for (int i = 0; i < 16; i++)
             if (DriveName(i) is { } name) _drives.Add((i, name));
+        // WMI calls can take a moment and want an MTA thread: ask from our own thread, keep the last answer.
+        if (watchCpu)
+            new Thread(() =>
+            {
+                CoInitializeEx(0, 0); // COINIT_MULTITHREADED
+                while (true)
+                {
+                    try { _cpus = CpuFromLibreHardwareMonitor(); } catch (Exception) { _cpus = []; }
+                    Thread.Sleep(15_000);
+                }
+            }) { IsBackground = true, Name = "cpu temperature" }.Start();
     }
 
-    // Every sensor that answered: kind ("gpu" or "drive"), name, °C.
+    // CPU package temperature per processor, from LibreHardwareMonitor's WMI sensors. Empty when it isn't running.
+    public static List<(string Kind, string Sensor, double Celsius)> CpuFromLibreHardwareMonitor()
+    {
+        const string Ns = @"root\LibreHardwareMonitor";
+        var sensors = Wmi.Query(Ns, "SELECT Name, Value, Parent FROM Sensor WHERE SensorType = 'Temperature'", "Name", "Value", "Parent");
+        if (sensors == null || sensors.Count == 0) return [];
+        var cpus = Wmi.Query(Ns, "SELECT Identifier, Name FROM Hardware WHERE HardwareType = 'Cpu'", "Identifier", "Name") ?? [];
+        var list = new List<(string, string, double)>();
+        foreach (var cpu in cpus)
+        {
+            if (cpu["Identifier"] is not string id) continue;
+            var temps = sensors.Where(s => s["Parent"] as string == id && s["Value"] is double v && v is > 0 and < 150)
+                .Select(s => (Name: s["Name"] as string ?? "", C: (double)s["Value"]!)).ToList();
+            if (temps.Count == 0) continue;
+            list.Add(("cpu", cpu["Name"] as string ?? "CPU", PickCpu(temps)));
+        }
+        return list;
+    }
+
+    // The one number to show for a CPU: the package sensor (Intel), Tctl/Tdie (AMD), else the hottest core.
+    public static double PickCpu(IReadOnlyList<(string Name, double C)> temps) =>
+        temps.FirstOrDefault(t => t.Name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase)).C is > 0 and var p ? p
+        : temps.FirstOrDefault(t => t.Name.StartsWith("Core (Tctl", StringComparison.OrdinalIgnoreCase)).C is > 0 and var a ? a
+        : temps.Max(t => t.C);
+
+    // Every sensor that answered: kind ("cpu", "gpu" or "drive"), name, °C.
     public List<(string Kind, string Sensor, double Celsius)> Read()
     {
-        var list = new List<(string, string, double)>();
+        var list = new List<(string, string, double)>(_cpus);
         foreach (var (h, name) in _gpus)
             if (GpuTemp(h) is { } c) list.Add(("gpu", name, c));
         foreach (var (i, name) in _drives)

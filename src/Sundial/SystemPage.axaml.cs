@@ -11,7 +11,7 @@ public sealed record SysRow(string Name, string Detail, Bitmap? Icon, string Mon
 public sealed record TempRow(string Name, string Kind, string Value, IBrush? ValueBrush, string Note,
     IReadOnlyList<(TimeSpan At, double Value)> Line, bool ShowLine, Thickness Separator);
 public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty,
-    List<TempRow> Temps, bool HasTemps);
+    List<TempRow> Temps, bool HasTemps, bool NoCpuTemp);
 
 // The machine and every program on it: CPU, memory and GPU over today or the last 7 days, from the agent's samples.
 public partial class SystemPage : UserControl
@@ -67,8 +67,8 @@ public partial class SystemPage : UserControl
         {
             bool fresh = DateTime.Now - t.LatestAt < TimeSpan.FromMinutes(2);
             double shown = today ? t.Latest : t.Summary.Average;
-            bool hot = today && fresh && t.Latest >= (t.Kind == "gpu" ? 85 : 70);
-            return new TempRow(t.Name, t.Kind == "gpu" ? "Graphics card" : "Drive",
+            bool hot = today && fresh && t.Latest >= t.Kind switch { "cpu" => 90, "gpu" => 85, _ => 70 };
+            return new TempRow(t.Name, t.Kind switch { "cpu" => "Processor · from LibreHardwareMonitor", "gpu" => "Graphics card", _ => "Drive" },
                 today && !fresh ? "–" : $"{shown:0}°C", Resource(hot ? "Alert" : "Text"),
                 $"{(today ? "Avg" : "7-day avg")} {t.Summary.Average:0}° · peak {t.Summary.Peak:0}° at {(today ? t.Summary.PeakAt.ToString("HH:mm") : t.Summary.PeakAt.ToString("ddd HH:mm"))}",
                 t.Points.Select(p => (p.At, (p.C - 20) / 80)).ToList(), today, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
@@ -79,7 +79,7 @@ public partial class SystemPage : UserControl
         DataContext = new SystemView(subtitle, facts.Select((f, i) => new Fact(f.Item1, f.Item2, new Thickness(i == 0 ? 0 : 0.5, 0, 0, 0))).ToList(),
             today, rows, rows.Count > 0,
             "Nothing recorded yet. Sundial saves each program's CPU and memory every 30 seconds while it runs.",
-            temps, temps.Count > 0);
+            temps, temps.Count > 0, !temps.Any(t => t.Kind.StartsWith("Processor")));
     }
 
     IBrush? Resource(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;
