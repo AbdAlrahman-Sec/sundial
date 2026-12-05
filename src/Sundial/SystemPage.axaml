@@ -104,7 +104,7 @@
           </ItemsControl>
         </Border>
         <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoCpuTemp}"
-                   Text="No CPU temperature: Windows only gives it to programs with a kernel driver, and Sundial doesn't install one. Run LibreHardwareMonitor and Sundial reads the CPU temperature from it." />
+                   Text="No CPU temperature: Windows only gives it to programs with a kernel driver, and Sundial doesn't install one. Run LibreHardwareMonitor with its web server on (Options → Remote Web Server → Run, interface 127.0.0.1) and Sundial reads the CPU temperature from it." />
       </StackPanel>
 
       <!-- Each program's share -->

@@ -76,7 +76,8 @@ internal static unsafe class Program
             using var t = new Temps(watchCpu: false);
             CoInitializeEx(0, 0);
             var cpu = Temps.CpuFromLibreHardwareMonitor();
-            if (cpu.Count == 0) Console.WriteLine("cpu: LibreHardwareMonitor isn't running (no root\\LibreHardwareMonitor in WMI)");
+            if (cpu.Count == 0) cpu = Temps.CpuFromWebServer();
+            if (cpu.Count == 0) Console.WriteLine("cpu: LibreHardwareMonitor not found (no WMI sensors, no web server on 127.0.0.1:8085)");
             foreach (var (kind, sensor, c) in cpu.Concat(t.Read())) Console.WriteLine($"{kind} {sensor}: {c:0.0} C");
             return 0;
         }

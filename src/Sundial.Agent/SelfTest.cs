@@ -101,6 +101,16 @@ internal static class SelfTest
             wmi.Start();
             wmi.Join();
             Check(wmiOk, "wmi");
+            // The web server's tree: the CPU node found by its icon, its package temperature in either decimal style.
+            var lhm = """
+                {"Text":"Sensor","Children":[{"Text":"PC","Children":[
+                  {"Text":"Intel Core i5-14400F","ImageURL":"images_icon/cpu.png","Children":[
+                    {"Text":"Clocks","Children":[{"Text":"CPU Core #1","Value":"4700,0 MHz"}]},
+                    {"Text":"Temperatures","Children":[{"Text":"CPU Core #1","Value":"51,0 °C"},{"Text":"CPU Package","Value":"55,0 °C"}]}]},
+                  {"Text":"NVIDIA GeForce RTX 5060","ImageURL":"images_icon/nvidia.png","Children":[
+                    {"Text":"Temperatures","Children":[{"Text":"GPU Core","Value":"47.0 °C"}]}]}]}]}
+                """;
+            Check(Temps.CpuFromJson(lhm) is [("cpu", "Intel Core i5-14400F", 55)], "cpu temperature from the web server");
             Check(Temps.PickCpu([("Core Max", 70), ("CPU Package", 64), ("CPU Core #1", 60)]) == 64
                   && Temps.PickCpu([("Core (Tctl/Tdie)", 55), ("CCD1 (Tdie)", 50)]) == 55
                   && Temps.PickCpu([("CPU Core #1", 48), ("CPU Core #2", 52)]) == 52, "cpu temperature pick");

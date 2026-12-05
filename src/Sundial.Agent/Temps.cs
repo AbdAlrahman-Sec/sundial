@@ -5,7 +5,8 @@ namespace Sundial.Agent;
 
 // Temperatures Windows hands out without a kernel driver: each GPU (the number Task Manager shows) and each drive
 // that reports one (NVMe, most SATA SSDs). CPU temperature needs a driver reading the processor's registers, which
-// Sundial won't install: it's read from LibreHardwareMonitor instead, when that is running (it publishes to WMI).
+// Sundial won't install: it's read from LibreHardwareMonitor instead, when that is running. Versions up to 0.9.x
+// published to WMI; newer ones only through their web server (Options → Remote Web Server, best on 127.0.0.1).
 public sealed unsafe partial class Temps : IDisposable
 {
     readonly List<(uint Handle, string Name)> _gpus = [];
@@ -24,7 +25,7 @@ public sealed unsafe partial class Temps : IDisposable
                 CoInitializeEx(0, 0); // COINIT_MULTITHREADED
                 while (true)
                 {
-                    try { _cpus = CpuFromLibreHardwareMonitor(); } catch (Exception) { _cpus = []; }
+                    try { _cpus = CpuFromLibreHardwareMonitor() is { Count: > 0 } wmi ? wmi : CpuFromWebServer(); } catch (Exception) { _cpus = []; }
                     Thread.Sleep(15_000);
                 }
             }) { IsBackground = true, Name = "cpu temperature" }.Start();
@@ -47,6 +48,52 @@ public sealed unsafe partial class Temps : IDisposable
             list.Add(("cpu", cpu["Name"] as string ?? "CPU", PickCpu(temps)));
         }
         return list;
+    }
+
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
+
+    // LibreHardwareMonitor's web server (port 8085): a tree of nodes, each with Text, Value ("45.0 °C") and Children.
+    // A CPU is a node whose icon is cpu.png; its "Temperatures" child holds the sensors.
+    public static List<(string Kind, string Sensor, double Celsius)> CpuFromWebServer(string url = "http://127.0.0.1:8085/data.json")
+    {
+        string json;
+        try { json = Http.GetStringAsync(url).GetAwaiter().GetResult(); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return []; } // not running, or the server is off
+        return CpuFromJson(json);
+    }
+
+    public static List<(string Kind, string Sensor, double Celsius)> CpuFromJson(string json)
+    {
+        var list = new List<(string, string, double)>();
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        void Walk(System.Text.Json.JsonElement node)
+        {
+            if (Str(node, "ImageURL")?.EndsWith("cpu.png", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                var temps = Children(node).Where(c => Str(c, "Text") == "Temperatures").SelectMany(Children)
+                    .Select(s => (Name: Str(s, "Text") ?? "", C: Celsius(Str(s, "Value")))).Where(t => t.C is > 0 and < 150).Select(t => (t.Name, t.C!.Value)).ToList();
+                if (temps.Count > 0) list.Add(("cpu", Str(node, "Text") ?? "CPU", PickCpu(temps)));
+                return;
+            }
+            foreach (var c in Children(node)) Walk(c);
+        }
+        Walk(doc.RootElement);
+        return list;
+    }
+
+    static IEnumerable<System.Text.Json.JsonElement> Children(System.Text.Json.JsonElement n) =>
+        n.ValueKind == System.Text.Json.JsonValueKind.Object && n.TryGetProperty("Children", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? c.EnumerateArray() : [];
+
+    static string? Str(System.Text.Json.JsonElement n, string name) =>
+        n.ValueKind == System.Text.Json.JsonValueKind.Object && n.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+
+    // "45.0 °C" or "45,0 °C" (the server formats with its own locale).
+    static double? Celsius(string? value)
+    {
+        if (value == null || !value.Contains("°C")) return null;
+        var num = value[..value.IndexOf("°C")].Trim().Replace(',', '.');
+        return double.TryParse(num, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var c) ? c : null;
     }
 
     // The one number to show for a CPU: the package sensor (Intel), Tctl/Tdie (AMD), else the hottest core.
