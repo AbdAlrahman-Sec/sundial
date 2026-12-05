@@ -74,6 +74,10 @@
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
+    <!-- Full-width scrollbars that stay put: the auto-hiding hairline is too thin to grab. -->
+    <Style Selector="ScrollViewer">
+      <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
     <Style Selector="TextBox.search">
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="MinHeight" Value="30" />
