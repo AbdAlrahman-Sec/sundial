@@ -121,7 +121,7 @@
         </Grid>
         <Border Classes="group" Padding="16,0">
           <StackPanel>
-            <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56" Margin="0,12,0,8">
+            <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56,10,28" Margin="0,12,0,8">
               <TextBlock Grid.Column="2" Classes="caption" Text="PROGRAM" />
               <TextBlock Grid.Column="6" Classes="caption" Text="CPU" HorizontalAlignment="Right" ToolTip.Tip="Average share of the whole CPU" />
               <TextBlock Grid.Column="8" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Highest CPU in any 30 seconds" />
@@ -136,7 +136,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:SysRow">
                   <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
-                    <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56">
+                    <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56,10,28">
                       <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
                         <Panel>
                           <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
@@ -158,6 +158,12 @@
                       <TextBlock Grid.Column="12" Classes="num" Text="{Binding MemPeak}" />
                       <TextBlock Grid.Column="14" Classes="num gpu" Text="{Binding Gpu}" />
                       <TextBlock Grid.Column="16" Classes="num" Text="{Binding GpuPeak}" />
+                      <Button Grid.Column="18" Classes="flat" Width="28" Height="28" Padding="0" CornerRadius="14" VerticalAlignment="Center"
+                              IsVisible="{Binding CanQuit}" Click="OnQuit" ToolTip.Tip="Quit it"
+                              AutomationProperties.Name="{Binding Name, StringFormat='Quit {0}'}">
+                        <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"
+                              StrokeLineCap="Round" Width="16" Height="16" />
+                      </Button>
                     </Grid>
                   </Border>
                 </DataTemplate>

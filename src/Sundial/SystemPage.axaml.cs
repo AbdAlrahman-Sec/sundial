@@ -1,13 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
 public sealed record SysRow(string Name, string Detail, Bitmap? Icon, string Mono, string Cpu, string CpuPeak, string Mem, string MemPeak, string Gpu, string GpuPeak,
-    double Bar, Thickness Separator);
+    double Bar, Thickness Separator, string Exe = "", bool CanQuit = false);
 public sealed record TempRow(string Name, string Kind, string Value, IBrush? ValueBrush, string Note,
     IReadOnlyList<(TimeSpan At, double Value)> Line, bool ShowLine, Thickness Separator);
 public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty,
@@ -46,10 +48,12 @@ public partial class SystemPage : UserControl
             .OrderByDescending(Key).ThenByDescending(p => p.MemAvg).Take(MaxRows).ToList();
         double max = shown.Select(Key).DefaultIfEmpty(1).Max();
         if (max <= 0) max = 1;
+        var running = Quit.Running();
         var rows = shown.Select((p, i) => new SysRow(p.Name,
             p.IsWindows ? "Part of Windows" : p.Exe, Ui.Icon(p.IconFile), Ui.Mono(p.Name),
             Pct(p.CpuAvg), Pct(p.CpuPeak), Bytes(p.MemAvg), Bytes(p.MemPeak), Pct(p.GpuAvg), Pct(p.GpuPeak),
-            Key(p) / max, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+            Key(p) / max, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0), p.Exe,
+            !p.IsWindows && running.Contains(Path.GetFileNameWithoutExtension(p.Exe)) && !NeverQuit.Contains(p.Exe))).ToList();
 
         string Sum(SysSummary? s) => s is { } v ? $"{v.Average * 100:0}% · peak {v.Peak * 100:0}%" : "–";
         // The heaviest app on what the list is sorted by.
@@ -80,6 +84,60 @@ public partial class SystemPage : UserControl
             today, rows, rows.Count > 0,
             "Nothing recorded yet. Sundial saves each program's CPU and memory every 30 seconds while it runs.",
             temps, temps.Count > 0, !temps.Any(t => t.Kind.StartsWith("Processor")));
+    }
+
+    // Sundial itself and the Windows shell are never offered: quitting them breaks the tray or the desktop.
+    static readonly HashSet<string> NeverQuit = new(StringComparer.OrdinalIgnoreCase) { "Sundial.exe", "Sundial.Agent.exe", "explorer.exe" };
+
+    // Quit asks the program to close its windows, as if you clicked their X, so it can save or ask first.
+    // Only if it is still running after that does force quit end it outright.
+    void OnQuit(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: SysRow row } button) return;
+        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        var panel = new StackPanel { Width = 280, Spacing = 10 };
+        flyout.Content = panel;
+
+        void Stage(string title, string detail, string? action, Func<Task>? onAction)
+        {
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancel = new Button { Classes = { "flat" }, Content = action == null ? "OK" : "Cancel" };
+            cancel.Click += (_, _) => flyout.Hide();
+            buttons.Children.Add(cancel);
+            if (action != null)
+            {
+                var go = new Button { Classes = { "primary" }, Content = action };
+                go.Click += async (_, _) => { go.IsEnabled = false; await onAction!(); };
+                buttons.Children.Add(go);
+            }
+            panel.Children.Clear();
+            panel.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
+            panel.Children.Add(buttons);
+        }
+
+        void Done() { flyout.Hide(); Load(); }
+
+        async Task Force()
+        {
+            if (await Quit.ForceAsync(row.Exe) == Quit.Result.Denied)
+                Stage($"Sundial can't quit {row.Name}", "It runs as administrator. Close it from the app itself or from Task Manager.", null, null);
+            else Done();
+        }
+
+        async Task Ask()
+        {
+            Stage($"Closing {row.Name}…", "Waiting for it to close. It may ask you to save first.", null, null);
+            var result = await Quit.AskAsync(row.Exe, TimeSpan.FromSeconds(5));
+            if (result == Quit.Result.Gone) { Done(); return; }
+            Stage($"{row.Name} is still running",
+                result == Quit.Result.StillRunning ? "It may be waiting for you, for example to save. Force quit ends it now, and anything unsaved in it is lost."
+                    : "It has no window to close. Force quit ends it now, and anything unsaved in it is lost.",
+                "Force quit", Force);
+        }
+
+        Stage($"Quit {row.Name}?", "Sundial asks it to close, as if you closed its windows, so it can save first.", "Quit", Ask);
+        flyout.ShowAt(button);
     }
 
     IBrush? Resource(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;

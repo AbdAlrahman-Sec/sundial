@@ -122,6 +122,8 @@ internal static class SelfTest
         ok &= DayLine.Nearest(line, TimeSpan.FromHours(9.08)) == 1 && DayLine.Nearest(line, TimeSpan.FromHours(12)) == null
               && new DayLine { Unit = "celsius" }.Label(0.5) == "60°" && new DayLine().Label(0.42) == "42%";
 
+        ok &= Quit.Check();
+
         ok &= Data.Csv("Zen") == "Zen" && Data.Csv("a, \"b\"") == "\"a, \"\"b\"\"\"";
 
         Console.WriteLine(ok ? "selftest ok" : "selftest FAILED");
