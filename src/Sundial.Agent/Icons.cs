@@ -38,25 +38,28 @@ public static unsafe class Icons
         return (name, icon);
     }
 
-    // Store (MSIX) apps such as WhatsApp: the exe often has no description or icon; the package manifest has both.
+    // Packaged apps (Store apps like WhatsApp, Windows' own SystemApps like SearchHost): the exe often has no
+    // description or icon; the package manifest, in the exe's folder or a few levels up, has both.
     static (string? Name, string? Logo) FromPackage(string exePath)
     {
-        const string marker = @"\WindowsApps\";
-        int i = exePath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        int end = i < 0 ? -1 : exePath.IndexOf('\\', i + marker.Length);
-        if (end < 0) return (null, null);
-        var root = exePath[..end];
+        var root = Path.GetDirectoryName(exePath);
+        for (int up = 0; root != null && up < 4 && !File.Exists(Path.Combine(root, "AppxManifest.xml")); up++)
+            root = Path.GetDirectoryName(root);
+        if (root == null || !File.Exists(Path.Combine(root, "AppxManifest.xml"))) return (null, null);
         try
         {
             var doc = XDocument.Load(Path.Combine(root, "AppxManifest.xml"));
             XElement? First(XContainer c, string local) => c.Descendants().FirstOrDefault(e => e.Name.LocalName == local);
-            var rel = exePath[(end + 1)..];
+            var rel = Path.GetRelativePath(root, exePath);
             var apps = doc.Descendants().Where(e => e.Name.LocalName == "Application").ToList();
             var app = apps.FirstOrDefault(a => string.Equals((string?)a.Attribute("Executable"), rel, StringComparison.OrdinalIgnoreCase)) ?? apps.FirstOrDefault();
             var visual = app == null ? null : First(app, "VisualElements");
             var props = First(doc, "Properties");
-            var package = Path.GetFileName(root); // the full package name, needed to look up ms-resource strings
-            var id = (string?)First(doc, "Identity")?.Attribute("Name");
+            // The full package name (Name_Version_Arch__PublisherId) is needed to look up ms-resource strings.
+            // SystemApps folders are named Name_PublisherId only, so build it from the manifest.
+            var identity = First(doc, "Identity");
+            var id = (string?)identity?.Attribute("Name");
+            var package = $"{id}_{(string?)identity?.Attribute("Version")}_{(string?)identity?.Attribute("ProcessorArchitecture") ?? "neutral"}__{Path.GetFileName(root).Split('_')[^1]}";
 
             var name = Text((string?)visual?.Attribute("DisplayName"), package, id) ?? Text(props == null ? null : First(props, "DisplayName")?.Value, package, id);
             var logoRel = (string?)visual?.Attribute("Square44x44Logo") ?? (props == null ? null : First(props, "Logo")?.Value);
