@@ -277,6 +277,7 @@ internal static unsafe class Program
         if (_today == DateTime.Today) return;
         _today = DateTime.Today;
         LimitStage.Clear();
+        foreach (var kv in LimitRule.LoadStages(_store.LoadSettings().GetValueOrDefault("limit_stages"), _today)) LimitStage[kv.Key] = kv.Value;
         BlockNoticeAt.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
@@ -321,6 +322,7 @@ internal static unsafe class Program
         if (stage > LimitStage.GetValueOrDefault(app))
         {
             LimitStage[app] = stage;
+            SaveStages();
             if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, st.Limit)); // when blocking, the block notice says it
         }
         // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
@@ -334,6 +336,12 @@ internal static unsafe class Program
                 Notify(LimitRule.Blocked(st.Name, st.Limit), save: first); // the first goes in the alert history, the rest only show
             }
         }
+    }
+
+    static void SaveStages()
+    {
+        try { _store.SaveSetting("limit_stages", LimitRule.SaveStages(_today, LimitStage)); }
+        catch (SqliteException e) { Log(e); }
     }
 
     static readonly Dictionary<string, DateTime> BlockNoticeAt = new(StringComparer.OrdinalIgnoreCase);
@@ -351,6 +359,7 @@ internal static unsafe class Program
             int stage = LimitRule.Stage(used, TimeSpan.FromMinutes(minutes));
             if (stage <= LimitStage.GetValueOrDefault(key)) continue;
             LimitStage[key] = stage;
+            SaveStages();
             Notify(LimitRule.Message(stage, category, used, TimeSpan.FromMinutes(minutes)));
         }
     }

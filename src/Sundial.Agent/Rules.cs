@@ -32,6 +32,21 @@ public static class LimitRule
     public static Alert Blocked(string app, TimeSpan limit) =>
         new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. To keep going, raise the limit or turn off blocking in Sundial.");
 
+    // The stages already notified today, kept in a setting so restarting the agent doesn't repeat them.
+    // One line for the date, then "app<TAB>stage" per line.
+    public static string SaveStages(DateTime day, IReadOnlyDictionary<string, int> stages) =>
+        string.Join("\n", stages.Select(kv => $"{kv.Key}\t{kv.Value}").Prepend(day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+
+    public static Dictionary<string, int> LoadStages(string? text, DateTime today)
+    {
+        var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var lines = (text ?? "").Split('\n');
+        if (lines[0] != today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) return d; // another day: start over
+        foreach (var l in lines.Skip(1))
+            if (l.Split('\t') is [var app, var s] && int.TryParse(s, out var n)) d[app] = n;
+        return d;
+    }
+
     public static string Fmt(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))}m";
 }

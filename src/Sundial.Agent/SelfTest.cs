@@ -130,6 +130,10 @@ internal static class SelfTest
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(29), TimeSpan.FromMinutes(30), true, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(30), false, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromHours(5), TimeSpan.FromMinutes(30), true, winApp), "limit blocking");
+            var d5 = new DateTime(2026, 12, 5);
+            var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
+            Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3
+                  && LimitRule.LoadStages(kept, d5.AddDays(1)).Count == 0 && LimitRule.LoadStages(null, d5).Count == 0, "limit stages kept across restarts");
             Check(Program.TrayPath(@"{6D809377-6AF0-444B-8957-A3773F02200E}\NordVPN\NordVPN.exe") == Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\NordVPN\NordVPN.exe"
                   && Program.TrayPath(@"C:\x\a.exe") == @"C:\x\a.exe" && Program.TrayPath(@"{00000000-0000-0000-0000-000000000000}\a.exe") == null, "tray paths");
 
