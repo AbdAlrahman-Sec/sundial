@@ -46,6 +46,12 @@ internal static unsafe class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
+        if (args is ["--describe", var exe]) // dev check: the name and icon Sundial would show for an exe
+        {
+            var (name, icon) = Icons.Describe(exe, Path.GetTempPath());
+            Console.WriteLine($"{name} | {(icon == null ? "no icon" : Path.Combine(Path.GetTempPath(), icon))}");
+            return 0;
+        }
 
         bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits
         using var single = new Mutex(true, @"Local\Sundial.Agent", out bool first);

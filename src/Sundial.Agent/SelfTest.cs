@@ -43,6 +43,11 @@ internal static class SelfTest
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");
 
+            // Store app logos: the plain variant nearest 64 px.
+            Check(Icons.PickLogo(["AppList.png", "AppList.scale-200.png", "AppList.targetsize-64.png", "AppList.targetsize-64_altform-unplated.png",
+                                  "AppList.targetsize-64_altform-lightunplated.png", "AppList.targetsize-16_altform-unplated.png", "AppListX.png"], "AppList")
+                  == "AppList.targetsize-64_altform-unplated.png", "store logo pick");
+
             // Rows saved before keys existed are folded together on open, limits included.
             var vdb = Path.Combine(tmp, "v.db");
             new Store(vdb, p => (p, null)).Dispose();

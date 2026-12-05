@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml.Linq;
 
 namespace Sundial.Agent;
 
@@ -20,21 +21,84 @@ public static unsafe class Icons
         }
         catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException) { }
 
+        var (packageName, logo) = FromPackage(exePath);
+        if (packageName != null) name = packageName;
+
         string? icon = null;
         try
         {
-            var png = ExtractPng(exePath);
+            var png = ExtractPng(exePath) ?? (logo != null ? File.ReadAllBytes(logo) : null);
             if (png != null)
             {
                 icon = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(exePath.ToLowerInvariant())))[..16] + ".png";
                 File.WriteAllBytes(Path.Combine(iconDir, icon), png);
             }
         }
-        catch (IOException) { icon = null; } // no icon is fine; the UI falls back to a letter
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { icon = null; } // no icon is fine; the UI falls back to letters
         return (name, icon);
     }
 
-    // shortcut: Store (UWP) apps report ApplicationFrameHost/their package exe with no embedded icon; read the package logo later.
+    // Store (MSIX) apps such as WhatsApp: the exe often has no description or icon; the package manifest has both.
+    static (string? Name, string? Logo) FromPackage(string exePath)
+    {
+        const string marker = @"\WindowsApps\";
+        int i = exePath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        int end = i < 0 ? -1 : exePath.IndexOf('\\', i + marker.Length);
+        if (end < 0) return (null, null);
+        var root = exePath[..end];
+        try
+        {
+            var doc = XDocument.Load(Path.Combine(root, "AppxManifest.xml"));
+            XElement? First(XContainer c, string local) => c.Descendants().FirstOrDefault(e => e.Name.LocalName == local);
+            var rel = exePath[(end + 1)..];
+            var apps = doc.Descendants().Where(e => e.Name.LocalName == "Application").ToList();
+            var app = apps.FirstOrDefault(a => string.Equals((string?)a.Attribute("Executable"), rel, StringComparison.OrdinalIgnoreCase)) ?? apps.FirstOrDefault();
+            var visual = app == null ? null : First(app, "VisualElements");
+            var props = First(doc, "Properties");
+            var package = Path.GetFileName(root); // the full package name, needed to look up ms-resource strings
+            var id = (string?)First(doc, "Identity")?.Attribute("Name");
+
+            var name = Text((string?)visual?.Attribute("DisplayName"), package, id) ?? Text(props == null ? null : First(props, "DisplayName")?.Value, package, id);
+            var logoRel = (string?)visual?.Attribute("Square44x44Logo") ?? (props == null ? null : First(props, "Logo")?.Value);
+            return (name, logoRel == null ? null : BestLogo(Path.Combine(root, logoRel)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return (null, null); }
+    }
+
+    // Plain text, or an "ms-resource:" reference looked up in the package's resources.
+    static string? Text(string? value, string package, string? id)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (!value.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) return value;
+        var key = value["ms-resource:".Length..].TrimStart('/');
+        var buf = stackalloc char[512];
+        foreach (var uri in new[] { $"ms-resource://{id}/resources/{key}", $"ms-resource://{id}/{key}", value })
+            if (Native.SHLoadIndirectString($"@{{{package}?{uri}}}", buf, 512, 0) == 0)
+                return new string(buf);
+        return null;
+    }
+
+    // A manifest names "Assets\AppList.png"; the files on disk are variants like AppList.targetsize-64_altform-unplated.png.
+    static string? BestLogo(string logoPath)
+    {
+        var dir = Path.GetDirectoryName(logoPath);
+        if (dir == null || !Directory.Exists(dir)) return null;
+        var pick = PickLogo(Directory.GetFiles(dir, "*.png").Select(Path.GetFileName)!, Path.GetFileNameWithoutExtension(logoPath));
+        return pick == null ? null : Path.Combine(dir, pick);
+    }
+
+    // Prefers the plain (unplated) logo closest to 64 px; skips high-contrast and light-theme variants.
+    public static string? PickLogo(IEnumerable<string> files, string baseName) => files
+        .Where(f => f.Equals(baseName + ".png", StringComparison.OrdinalIgnoreCase) || f.StartsWith(baseName + ".", StringComparison.OrdinalIgnoreCase))
+        .Where(f => !f.Contains("contrast", StringComparison.OrdinalIgnoreCase) && !f.Contains("lightunplated", StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(f =>
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(f, @"(targetsize|scale)-(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            double size = !m.Success ? 44 : m.Groups[1].Value.Equals("scale", StringComparison.OrdinalIgnoreCase) ? 44 * int.Parse(m.Groups[2].Value) / 100.0 : int.Parse(m.Groups[2].Value);
+            return (f.Contains("unplated", StringComparison.OrdinalIgnoreCase) ? 1000 : 0) - Math.Abs(size - 64);
+        })
+        .FirstOrDefault();
+
     static byte[]? ExtractPng(string exePath)
     {
         nint hIcon;

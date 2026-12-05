@@ -224,6 +224,12 @@ public sealed class Store : IDisposable
         var key = Key(path);
         if (_appIds.TryGetValue(key, out var id)) return id;
         var found = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $p), -1)", ("$p", key));
+        // Saved without an icon, or a Store app (named from its manifest since): describe it again, once per run.
+        if (found >= 0 && Scalar("SELECT icon IS NULL OR path LIKE '%\\WindowsApps\\%' FROM apps WHERE id = $id", ("$id", found)) == 1)
+        {
+            var (name, icon) = _describe(path);
+            if (icon != null) Exec("UPDATE apps SET name = $n, icon = $i WHERE id = $id", ("$n", name), ("$i", icon), ("$id", found));
+        }
         if (found < 0)
         {
             var (name, icon) = _describe(path); // the real path: name and icon come from the exe itself

@@ -103,6 +103,7 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial int SetForegroundWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int AllowSetForegroundWindow(int pid);
     [LibraryImport("user32.dll")] public static partial short GetKeyState(int vk);
+    [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int SHLoadIndirectString(string source, char* outBuf, uint cap, nint reserved);
     public const int VK_SHIFT = 0x10;
     [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int index);
     [LibraryImport("user32.dll")] public static partial int DestroyIcon(nint icon);
