@@ -68,6 +68,25 @@ internal static class SelfTest
                 ("Opportunity Discovery Overview | HackerOne - Google Chrome", "HackerOne"),
             })
                 Check(Sites.FromTitle(title) == site, $"site: {title} → {Sites.FromTitle(title) ?? "null"}");
+            // Sites from the address bar: the site only, never the page.
+            foreach (var (address, title, site) in new (string, string?, string?)[]
+            {
+                ("hackerone.com/opportunities/all", "Opportunity Discovery Overview | HackerOne - Google Chrome", "HackerOne"),
+                ("https://www.youtube.com/watch?v=abc", null, "YouTube"),
+                ("docs.google.com/spreadsheets/d/1x/edit", null, "Google Sheets"),
+                ("https://www.google.com/search?q=sundial", null, "Google Search"),
+                ("google.com/maps/place/x", null, "Google Maps"),
+                ("mail.google.com/mail/u/0/#inbox", null, "Gmail"),
+                ("zajel.najah.edu/servlet/home", "Zajel - NNU — Zen Browser", "najah.edu"),
+                ("www.bbc.co.uk/news", null, "bbc.co.uk"),
+                ("news.ycombinator.com", null, "ycombinator.com"),
+                ("acme.atlassian.net/wiki/spaces/x", null, "Confluence"),
+                ("192.168.1.1/admin", null, "192.168.1.1"),
+                ("about:blank", null, null), ("chrome://newtab/", null, null), ("localhost:3000/x", null, null),
+                ("how to sort a list", null, null), ("", null, null),
+            })
+                Check(Sites.FromAddress(address, title) == site, $"address: {address} → {Sites.FromAddress(address, title) ?? "null"}");
+
             Check(Sites.IsBrowser(@"C:\Program Files\Zen Browser\zen.exe") && !Sites.IsBrowser(@"C:\x\msedgewebview2.exe"), "browsers");
             Check(Sites.CategoryOf("youtube") == "Entertainment" && Sites.CategoryOf("nope") == null, "site category");
 

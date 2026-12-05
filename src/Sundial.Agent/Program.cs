@@ -12,6 +12,7 @@ internal static unsafe class Program
     const uint WM_TRAY = WM_APP + 1;
     // Sent by the Sundial app (popup buttons). Pause messages return 1 if tracking is paused.
     const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4;
+    const uint WM_ADDRESS = WM_APP + 5; // the address bar reader saw a new address
     const nuint TickTimer = 1;
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
     static TimeSpan _idleAfter = TimeSpan.FromMinutes(5);
@@ -55,6 +56,17 @@ internal static unsafe class Program
             Console.WriteLine($"{name} | {(icon == null ? "no icon" : Path.Combine(Path.GetTempPath(), icon))}");
             return 0;
         }
+        if (args.Contains("--address")) // dev check: the site each open browser window would count as
+        {
+            foreach (var p in Process.GetProcesses())
+                using (p)
+                {
+                    if (p.MainWindowHandle == 0 || ExePathOf((uint)p.Id) is not { } path || !Sites.IsBrowser(path)) continue;
+                    var address = AddressBar.ReadOnce(p.MainWindowHandle, Sites.IsGecko(path));
+                    Console.WriteLine($"{p.ProcessName}: {address} → {Sites.FromAddress(address, p.MainWindowTitle) ?? "no site"}");
+                }
+            return 0;
+        }
         if (args.Contains("--describe")) { Console.WriteLine("usage: --describe <exe>"); return 2; } // never start tracking by mistake
 
         bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits
@@ -71,6 +83,7 @@ internal static unsafe class Program
 
         CreateHiddenWindow();
         AddTrayIcon();
+        AddressBar.Start(_hwnd, WM_ADDRESS);
         if (notifyTest)
         {
             bool shown = Notify(new("test", "Sundial notifications work", "This is a test from Sundial."), save: false);
@@ -148,6 +161,9 @@ internal static unsafe class Program
                     return Tracker.Paused ? 1 : 0;
                 case WM_QUERY_PAUSE:
                     return Tracker.Paused ? 1 : 0;
+                case WM_ADDRESS:
+                    if (!Tracker.Away && !_locked && Sites.IsBrowser(Tracker.CurrentApp) && FocusSite(GetForegroundWindow(), now)) Save();
+                    return 0;
                 case WM_QUIT_AGENT:
                     DestroyWindow(_hwnd);
                     return 0;
@@ -281,12 +297,26 @@ internal static unsafe class Program
         FocusSite(GetForegroundWindow(), now);
     }
 
-    // The site in the browser in front, from its title; true if it changed.
+    // The site in the browser in front, from its address bar (its title where there is none); true if it changed.
     static bool FocusSite(nint hwnd, DateTime now)
     {
         if (hwnd == 0 || ProcessIdOf(hwnd) == (uint)Environment.ProcessId) return false; // our own menu: not a switch
         var before = SiteTracker.CurrentApp;
-        SiteTracker.Focus(Sites.IsBrowser(Tracker.CurrentApp) ? Sites.FromTitle(WindowTitle(hwnd)) : null, now);
+        string? site = null;
+        if (Sites.IsBrowser(Tracker.CurrentApp))
+        {
+            AddressBar.Watch(hwnd, Sites.IsGecko(Tracker.CurrentApp));
+            var title = WindowTitle(hwnd);
+            // shortcut: Chrome's incognito windows have no marker in the title, so they are read like any other; upgrade by checking the window's profile.
+            site = Sites.IsPrivate(title) ? null : AddressBar.Get(hwnd) switch
+            {
+                null => null, // not read yet: a moment of no site beats a moment of the wrong one
+                AddressBar.NoBar => Sites.FromTitle(title),
+                var address => Sites.FromAddress(address, title),
+            };
+        }
+        else AddressBar.Watch(0, false);
+        SiteTracker.Focus(site, now);
         return before != SiteTracker.CurrentApp;
     }
 

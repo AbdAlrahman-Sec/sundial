@@ -104,6 +104,11 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial int AllowSetForegroundWindow(int pid);
     [LibraryImport("user32.dll")] public static partial short GetKeyState(int vk);
     [LibraryImport("user32.dll")] public static partial int GetWindowTextW(nint hwnd, char* text, int max);
+    [LibraryImport("user32.dll")] public static partial int PostMessageW(nint hwnd, uint msg, nint w, nint l);
+    [LibraryImport("ole32.dll")] public static partial int CoInitializeEx(nint reserved, uint model);
+    [LibraryImport("ole32.dll")] public static partial int CoCreateInstance(Guid* clsid, nint outer, uint context, Guid* iid, nint* obj);
+    [LibraryImport("oleaut32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint SysAllocString(string s);
+    [LibraryImport("oleaut32.dll")] public static partial int VariantClear(void* v);
 
     public static string WindowTitle(nint hwnd)
     {
