@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         AlertsPage.Open += Navigate;
         WeekPage.Open += Navigate;
         CategoriesPage.Open += Navigate;
+        BlocksPage.Open += Navigate;
         Breakdown.SeeSites += () => Navigate("sites");
         LimitButton.Changed += Reload;
 
@@ -68,6 +69,7 @@ public partial class MainWindow : Window
         CategoriesPage.IsVisible = page == "categories";
         SystemPage.IsVisible = page == "system";
         LimitsPage.IsVisible = page == "limits";
+        BlocksPage.IsVisible = page == "blocks";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
         Reload();
@@ -85,6 +87,7 @@ public partial class MainWindow : Window
             case "categories": CategoriesPage.Load(); break;
             case "system": SystemPage.Load(); break;
             case "limits": LimitsPage.Load(); break;
+            case "blocks": BlocksPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;
         }

@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.BlocksPage"
+             x:DataType="local:BlocksView">
+  <UserControl.Resources>
+    <DataTemplate x:Key="AppIcon" x:DataType="local:BlockRow">
+      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+        <Panel>
+          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        </Panel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="28">
+
+      <StackPanel>
+        <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Blocks" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- Blocked now: time's up today; a way out. -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Blocked now" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="These apps used their time today, so Sundial minimizes them whenever they're opened." />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <TextBlock Classes="muted" FontSize="13" Margin="0,18" IsVisible="{Binding !HasBlocked}" Text="Nothing is blocked right now." />
+            <ItemsControl ItemsSource="{Binding Blocked}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:BlockRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,Auto">
+                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" />
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Classes.over="{Binding !Paused}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="flat" Content="15 more minutes" Padding="14,0" Click="OnMoreTime" IsVisible="{Binding !Paused}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='15 more minutes on {0}'}" />
+                        <Button Classes="primary" Content="Unblock for today" Padding="14,0" Click="OnUnblockToday" IsVisible="{Binding !Paused}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Unblock {0} for today'}" />
+                        <Button Classes="flat" Content="Block again" Padding="14,0" Click="OnBlockAgain" IsVisible="{Binding Paused}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Block {0} again'}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Every app set to block, blocked or not yet: turn blocking off here. -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Apps that block" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="When one of these reaches its daily limit, it's blocked until tomorrow. Turn the switch off to only get notifications." />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <StackPanel Margin="0,16" Spacing="10" IsVisible="{Binding !HasBlocking}">
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="No app blocks yet. On the Limits page, give an app a daily limit and turn on “Block when time's up”." />
+              <Button Classes="flat" Content="Open Limits" Padding="14,0" Click="OnOpenLimits" HorizontalAlignment="Left" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Blocking}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:BlockRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,Auto,16,Auto">
+                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" />
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <local:LimitButton Grid.Column="4" Labeled="True" AppId="{Binding Id}" Minutes="{Binding Minutes}"
+                                         AutomationProperties.Name="{Binding Name, StringFormat='Daily limit for {0}'}" />
+                      <ToggleSwitch Grid.Column="6" IsChecked="True" OnContent="{x:Null}" OffContent="{x:Null}" IsCheckedChanged="OnBlockSwitch"
+                                    AutomationProperties.Name="{Binding Name, StringFormat='Block {0} when time is up'}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

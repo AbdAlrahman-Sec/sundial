@@ -96,6 +96,12 @@
                 <TextBlock Text="Limits" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="nav" Tag="blocks" Click="OnNav" AutomationProperties.Name="Blocks">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M4,7.5 H12 V14 H4 Z M5.5,7.5 V5 C5.5,2 10.5,2 10.5,5 V7.5 M8,10 V11.5" />
+                <TextBlock Text="Blocks" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alerts">
               <StackPanel Orientation="Horizontal" Spacing="9">
                 <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" />
@@ -123,6 +129,7 @@
     <local:CategoriesPage x:Name="CategoriesPage" Grid.Column="1" IsVisible="False" />
     <local:SystemPage x:Name="SystemPage" Grid.Column="1" IsVisible="False" />
     <local:LimitsPage x:Name="LimitsPage" Grid.Column="1" IsVisible="False" />
+    <local:BlocksPage x:Name="BlocksPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
     <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />
 
