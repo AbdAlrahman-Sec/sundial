@@ -96,7 +96,6 @@ public partial class AppsPage : UserControl
         var q = Search.Text?.Trim() ?? "";
         var found = _all.Where(a => q.Length == 0 || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var min = TimeSpan.FromMinutes(1);
         List<AppTotal> used, idle;
         if (_sort == "name")
         {
@@ -105,8 +104,9 @@ public partial class AppsPage : UserControl
         }
         else
         {
-            used = found.Where(a => Period(a) >= min).OrderByDescending(Period).ToList();
-            idle = found.Where(a => Period(a) < min).OrderByDescending(a => a.LastUsed).ToList();
+            // Any time at all counts as used: a few seconds in Burp is still Burp used today.
+            used = found.Where(a => Period(a) > TimeSpan.Zero).OrderByDescending(Period).ToList();
+            idle = found.Where(a => Period(a) <= TimeSpan.Zero).OrderByDescending(a => a.LastUsed).ToList();
         }
         // One scale per list: the busiest app in the chosen period (or all time, sorted by name), limits included.
         var max = used.Select(a => Math.Max((_sort == "name" ? a.All : Period(a)).TotalMinutes, _sort == "today" ? a.LimitMinutes ?? 0 : 0))
@@ -121,7 +121,6 @@ public partial class AppsPage : UserControl
                 : over ? $"{Ui.Format(a.Today - lim)} over the {Ui.Format(lim)} limit"
                 : $"Limit {Ui.Format(lim)} · {last}";
             var value = (_sort == "name" ? a.All : Period(a)).TotalMinutes;
-            if (value < 1) value = 0; // seconds only: an empty bar, like the "–" beside it
             return new AppsRow(a.Id, a.Name, detail, over, Dash(a.Today), Dash(a.Week), Dash(a.All),
                 Ui.Icon(a.IconFile), Ui.Mono(a.Name), a.LimitMinutes, value / max,
                 _sort == "today" && limit is { } x ? x.TotalMinutes / max : -1, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0),
@@ -137,5 +136,5 @@ public partial class AppsPage : UserControl
             empty, used.Count == 0);
     }
 
-    static string Dash(TimeSpan t) => t < TimeSpan.FromMinutes(1) ? "–" : Ui.Format(t);
+    static string Dash(TimeSpan t) => t <= TimeSpan.Zero ? "–" : t < TimeSpan.FromMinutes(1) ? "<1m" : Ui.Format(t);
 }
