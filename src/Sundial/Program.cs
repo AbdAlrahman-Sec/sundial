@@ -27,6 +27,11 @@ internal static partial class Program
             return 0;
         }
 
+        // Opened from the Start menu or desktop: make sure tracking runs too (the agent ignores a second launch anyway).
+        var agentExe = Path.Combine(AppContext.BaseDirectory, "Sundial.Agent.exe");
+        if (Agent.IsPaused() == null && File.Exists(agentExe))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(agentExe) { UseShellExecute = false })?.Dispose();
+
         AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         return 0;
     }
