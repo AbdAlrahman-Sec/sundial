@@ -63,7 +63,7 @@
       <StackPanel>
         <TextBlock Classes="h2" Text="Apps that block" />
         <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
-                   Text="When one of these reaches its daily limit, it's blocked until tomorrow. Turn the switch off to only get notifications." />
+                   Text="When one of these reaches its daily limit, Sundial warns you, gives you 2 minutes to save your work, then blocks it until tomorrow. Turn the switch off to only get notifications." />
         <Border Classes="group" Padding="16,0">
           <StackPanel>
             <StackPanel Margin="0,16" Spacing="10" IsVisible="{Binding !HasBlocking}">

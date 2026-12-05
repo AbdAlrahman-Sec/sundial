@@ -130,6 +130,12 @@ internal static class SelfTest
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(29), TimeSpan.FromMinutes(30), true, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(30), false, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromHours(5), TimeSpan.FromMinutes(30), true, winApp), "limit blocking");
+            var grace = new BlockGrace();
+            var g0 = new DateTime(2026, 12, 5, 20, 0, 0);
+            Check(grace.Step("zen", true, g0) == (true, false) && grace.Step("zen", true, g0.AddMinutes(1)) == (false, false)
+                  && grace.Step("zen", true, g0.AddMinutes(2)) == (false, true)                     // warned, then blocked after 2 minutes
+                  && grace.Step("zen", false, g0.AddMinutes(3)) == (false, false)                   // unblocked for a while
+                  && grace.Step("zen", true, g0.AddMinutes(20)) == (true, false), "block grace");  // a fresh warning when it applies again
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

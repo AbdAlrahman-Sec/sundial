@@ -96,7 +96,7 @@ public sealed class LimitButton : Button
             Children =
             {
                 new TextBlock { Text = "Block when time's up", FontWeight = FontWeight.Medium },
-                new TextBlock { Text = "Minimizes it whenever it's opened, until tomorrow.", Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "After a 2-minute warning, minimizes it whenever it's opened, until tomorrow.", Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap },
             },
         };
         var blockRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { blockText, block } };

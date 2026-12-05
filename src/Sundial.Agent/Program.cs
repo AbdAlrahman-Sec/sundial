@@ -279,6 +279,7 @@ internal static unsafe class Program
         LimitStage.Clear();
         foreach (var kv in LimitRule.LoadStages(_store.LoadSettings().GetValueOrDefault("limit_stages"), _today)) LimitStage[kv.Key] = kv.Value;
         BlockNoticeAt.Clear();
+        Grace.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
         SendReview();
@@ -326,8 +327,10 @@ internal static unsafe class Program
             if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, st.Limit)); // when blocking, the block notice says it
         }
         // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
-        // Read every tick, so "15 more minutes" on the Limits page takes effect at once.
-        if (LimitRule.ShouldBlock(used, st.Limit, st.Block && DateTime.UtcNow >= st.UnblockedUntil, app) && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
+        // Read every tick, so "15 more minutes" on the Blocks page takes effect at once.
+        var (warn, block) = Grace.Step(app, LimitRule.ShouldBlock(used, st.Limit, st.Block && DateTime.UtcNow >= st.UnblockedUntil, app), now);
+        if (warn) Notify(LimitRule.BlockSoon(st.Name, BlockGrace.Length));
+        if (block && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
         {
             ShowWindow(hwnd, 6); // SW_MINIMIZE
             bool first = !BlockNoticeAt.ContainsKey(app);
@@ -345,6 +348,7 @@ internal static unsafe class Program
         catch (SqliteException e) { Log(e); }
     }
 
+    static readonly BlockGrace Grace = new();
     static readonly Dictionary<string, DateTime> BlockNoticeAt = new(StringComparer.OrdinalIgnoreCase);
 
     // Like app limits, for a whole category: warn 5 minutes before, at the limit, then every 30 minutes over.

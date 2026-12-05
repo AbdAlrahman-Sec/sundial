@@ -29,6 +29,9 @@ public static class LimitRule
     public static bool ShouldBlock(TimeSpan used, TimeSpan limit, bool block, string path) =>
         block && used >= limit && !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase);
 
+    public static Alert BlockSoon(string app, TimeSpan grace) =>
+        new("limit", $"{app} will be blocked in {Fmt(grace)}", $"Your time is up for today. Save your work, or open Blocks in Sundial for 15 more minutes.");
+
     public static Alert Blocked(string app, TimeSpan limit) =>
         new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. For more time, open Blocks in Sundial.");
 
@@ -49,6 +52,24 @@ public static class LimitRule
 
     public static string Fmt(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))}m";
+}
+
+// A warning before a block: when an app's time runs out, it gets a grace period to save work, then it's blocked.
+// The grace starts over whenever blocking stops applying (unblocked for a while, limit raised, switch off).
+public sealed class BlockGrace
+{
+    public static readonly TimeSpan Length = TimeSpan.FromMinutes(2);
+    readonly Dictionary<string, DateTime> _until = new(StringComparer.OrdinalIgnoreCase);
+
+    // Warn: the grace just started (show the warning). Block: the grace is over.
+    public (bool Warn, bool Block) Step(string app, bool shouldBlock, DateTime now)
+    {
+        if (!shouldBlock) { _until.Remove(app); return (false, false); }
+        if (!_until.TryGetValue(app, out var until)) { _until[app] = now + Length; return (true, false); }
+        return (false, now >= until);
+    }
+
+    public void Clear() => _until.Clear();
 }
 
 // How easily the CPU, memory and screen-time alerts fire. Set in Settings ("sensitivity": low / normal / high).
