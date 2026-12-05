@@ -116,6 +116,14 @@ public sealed class Store : IDisposable
                 mem     REAL NOT NULL,
                 samples INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id       INTEGER PRIMARY KEY,
+                start_ms INTEGER NOT NULL,
+                plan_ms  INTEGER NOT NULL,
+                end_ms   INTEGER,
+                apps     TEXT NOT NULL DEFAULT '',
+                blocked  INTEGER NOT NULL DEFAULT 0
+            );
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         try { Exec("ALTER TABLE limits ADD COLUMN block INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // 1 = block the app once its time is up
@@ -427,6 +435,28 @@ public sealed class Store : IDisposable
         var v = c.ExecuteScalar();
         return v is DBNull or null ? null : TimeSpan.FromMilliseconds(Convert.ToDouble(v));
     }
+
+    // Focus sessions, started on the Focus page (end_ms is null while one runs; apps are app ids, comma-separated).
+    // The running one: when it's planned to end, how often it blocked, and the name of `path` if it's one of its apps.
+    public (long Id, DateTime Start, DateTime PlanEnd, int Blocked, string? BlocksName)? ActiveFocus(string? path)
+    {
+        using var c = Cmd("""
+            SELECT f.id, f.start_ms, f.start_ms + f.plan_ms, f.blocked,
+                   (SELECT a.name FROM apps a WHERE a.path = $p AND instr(',' || f.apps || ',', ',' || a.id || ',') > 0)
+            FROM focus_sessions f WHERE f.end_ms IS NULL ORDER BY f.id DESC LIMIT 1
+            """, [("$p", path == null ? "" : Key(path))]);
+        using var r = c.ExecuteReader();
+        if (!r.Read()) return null;
+        static DateTime Utc(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+        return (r.GetInt64(0), Utc(r.GetInt64(1)), Utc(r.GetInt64(2)), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetString(4));
+    }
+
+    public long StartFocus(DateTime startUtc, TimeSpan plan, IEnumerable<long> appIds) =>
+        Scalar("INSERT INTO focus_sessions (start_ms, plan_ms, apps) VALUES ($s, $p, $a) RETURNING id",
+            ("$s", Ms(startUtc)), ("$p", (long)plan.TotalMilliseconds), ("$a", string.Join(',', appIds)));
+
+    public void FocusBlocked(long id) => Exec("UPDATE focus_sessions SET blocked = blocked + 1 WHERE id = $id", ("$id", id));
+    public void EndFocus(long id, DateTime endUtc) => Exec("UPDATE focus_sessions SET end_ms = $e WHERE id = $id", ("$e", Ms(endUtc)), ("$id", id));
 
     public void AddAlert(string kind, string title, string detail) =>
         Exec("INSERT INTO alerts (time_ms, kind, title, detail) VALUES ($t, $k, $ti, $d)",

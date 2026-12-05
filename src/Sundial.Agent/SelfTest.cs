@@ -43,6 +43,16 @@ internal static class SelfTest
                 st.Save([new Session(@"C:\Apps\Claude_18.1.0.0_x64__abc\claude.exe", At(5), At(6)),
                          new Session(@"C:\Apps\Claude_18.2.0.0_x64__abc\claude.exe", At(7), At(8))]);
                 Check(st.AppCount() == 3, "versions of an app share one entry");
+
+                // Focus: only the chosen apps are blocked, and the session is gone once ended.
+                var f0 = DateTime.UtcNow;
+                var fid = st.StartFocus(f0, TimeSpan.FromMinutes(25), [1]); // app "a"
+                st.FocusBlocked(fid);
+                Check(st.ActiveFocus("a") is { BlocksName: "a", Blocked: 1 } fa && fa.PlanEnd - fa.Start == TimeSpan.FromMinutes(25)
+                      && st.ActiveFocus("b") is { BlocksName: null } && st.ActiveFocus(null) != null, "focus blocks its apps only");
+                st.EndFocus(fid, f0.AddMinutes(3));
+                Check(st.ActiveFocus("a") == null, "focus ends");
+                Check(FocusRule.Done(TimeSpan.FromMinutes(25), 1).Detail == "25m focused. Sundial kept 1 distraction away.", "focus summary");
             }
             // Category totals for limits: browser time on Netflix counts as Entertainment, the rest stays with the browser.
             using (var st = new Store(Path.Combine(tmp, "c.db"), p => (p, null)))

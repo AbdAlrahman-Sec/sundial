@@ -8,7 +8,7 @@ public sealed record AlertItem(DateTime Time, string Kind, string Title, string 
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays, List<SiteUsage> Sites); // AppDays: minutes per day, by app id
 // Also used for websites (no icon, no limit). Key: what a category choice is saved under.
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
-    string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default); // OpenToday: a window open, in front or not
+    string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default, bool IsWindows = false); // OpenToday: a window open, in front or not; IsWindows: Windows' own, never blocked
 // The machine over a day, from the agent's 30 s samples. Points: 5-minute averages; peaks from the raw samples.
 public sealed record SystemDay(List<SysPoint> Points, SysSummary? Cpu, SysSummary? Mem, SysSummary? Gpu);
 public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu); // At: since midnight
@@ -23,6 +23,8 @@ public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage
     DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
+public sealed record FocusSession(DateTime Start, TimeSpan Planned, TimeSpan Length, int Blocked, bool Running, List<long> Apps);
+
 public static class Data
 {
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
@@ -222,7 +224,8 @@ public static class Data
             list.Add(new AppTotal(r.GetInt64(0), name, r.IsDBNull(2) ? null : r.GetString(2),
                 TimeSpan.FromMilliseconds(r.GetInt64(5)), TimeSpan.FromMilliseconds(r.GetInt64(6)),
                 TimeSpan.FromMilliseconds(r.GetInt64(7)), Local(r.GetInt64(8)), r.IsDBNull(3) ? null : r.GetInt32(3),
-                Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path), TimeSpan.FromMilliseconds(r.GetInt64(9))));
+                Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path), TimeSpan.FromMilliseconds(r.GetInt64(9)),
+                path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase)));
         }
         return list;
     }
@@ -509,6 +512,47 @@ public static class Data
     }
 
     // Pause an app's block until a time (UTC), or null to block again now. The agent reads it on its next check (5 s).
+    // Focus sessions: the agent blocks the chosen apps until plan_ms has passed (or end_ms is set early) and counts what it blocked.
+    const string FocusTable = """
+        CREATE TABLE IF NOT EXISTS focus_sessions (id INTEGER PRIMARY KEY, start_ms INTEGER NOT NULL, plan_ms INTEGER NOT NULL,
+            end_ms INTEGER, apps TEXT NOT NULL DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0);
+        """;
+
+    public static void StartFocus(int minutes, IEnumerable<long> apps) =>
+        Write(FocusTable + """
+            UPDATE focus_sessions SET end_ms = $now WHERE end_ms IS NULL;
+            INSERT INTO focus_sessions (start_ms, plan_ms, apps) VALUES ($now, $plan, $apps);
+            """, ("$now", Ms(DateTime.Now)), ("$plan", minutes * 60_000L), ("$apps", string.Join(',', apps)));
+
+    public static void EndFocus() =>
+        Write(FocusTable + "UPDATE focus_sessions SET end_ms = $now WHERE end_ms IS NULL;", ("$now", Ms(DateTime.Now)));
+
+    // Newest first. Length is how long it ran: the plan if it finished, less if ended early, so far if running.
+    public static List<FocusSession> FocusHistory(int max = 20)
+    {
+        var list = new List<FocusSession>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return list;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT start_ms, plan_ms, end_ms, blocked, apps FROM focus_sessions ORDER BY id DESC LIMIT $n";
+            cmd.Parameters.AddWithValue("$n", max);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var start = Local(r.GetInt64(0));
+                var plan = TimeSpan.FromMilliseconds(r.GetInt64(1));
+                bool open = r.IsDBNull(2), running = open && DateTime.Now < start + plan; // past its time: done, even before the agent closes it
+                var end = open ? DateTime.Now : Local(r.GetInt64(2));
+                var apps = r.GetString(4).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList();
+                list.Add(new FocusSession(start, plan, end - start > plan ? plan : end - start, r.GetInt32(3), running, apps));
+            }
+        }
+        catch (SqliteException) { } // the agent hasn't made the table yet
+        return list;
+    }
+
     public static void Unblock(long appId, DateTime? untilUtc) =>
         Write("UPDATE limits SET unblock_ms = $t WHERE app_id = $a;",
             ("$t", untilUtc is { } u ? new DateTimeOffset(u, TimeSpan.Zero).ToUnixTimeMilliseconds() : 0L), ("$a", appId));

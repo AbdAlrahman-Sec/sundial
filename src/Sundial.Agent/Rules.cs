@@ -56,6 +56,16 @@ public static class LimitRule
 
 // A warning before a block: when an app's time runs out, it gets a grace period to save work, then it's blocked.
 // The grace starts over whenever blocking stops applying (unblocked for a while, limit raised, switch off).
+// Focus sessions: the chosen apps are minimized until the session ends.
+public static class FocusRule
+{
+    public static Alert Done(TimeSpan length, int blocked) => new("focus", "Focus session done",
+        $"{LimitRule.Fmt(length)} focused. " + (blocked == 0 ? "Nothing got in the way." : $"Sundial kept {blocked} distraction{(blocked == 1 ? "" : "s")} away."));
+
+    public static Alert Blocked(string app, TimeSpan left) =>
+        new("focus", $"{app} is blocked while you focus", $"{LimitRule.Fmt(left)} left in this session.");
+}
+
 public sealed class BlockGrace
 {
     public static readonly TimeSpan Length = TimeSpan.FromMinutes(2);

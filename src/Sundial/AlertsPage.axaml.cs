@@ -40,6 +40,7 @@ public partial class AlertsPage : UserControl
             g.Select((a, i) =>
             {
                 var (page, action) = a.Kind == "limit" && a.Title.EndsWith(" is blocked for today") ? ("blocks", "Blocks")
+                    : a.Kind == "focus" ? ("focus", "Focus")
                     : a.Kind is "limit" or "rule" ? ("limits", "Limits") : ("settings", "Settings");
                 var mins = (now - a.Time).TotalMinutes;
                 var time = mins < 1 ? "Just now" : mins < 60 ? $"{(int)mins} min ago" : a.Time.ToString("HH:mm");

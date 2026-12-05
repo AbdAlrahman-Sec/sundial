@@ -237,6 +237,7 @@ internal static unsafe class Program
 
         NewDay();
         CheckLimit(now);
+        CheckFocus();
         if (++_ticks % 6 == 0) // every 30 s
         {
             var programs = Sampler.Sample(now);
@@ -349,6 +350,46 @@ internal static unsafe class Program
     }
 
     static readonly BlockGrace Grace = new();
+    static DateTime? _focusEnd; // while a focus session runs, for the tray tip
+    static DateTime _focusNoticeAt;
+
+    // A focus session blocks its apps at once (they were chosen for it), and says how it went when it ends.
+    static void CheckFocus()
+    {
+        var now = DateTime.UtcNow;
+        try
+        {
+            var f = _store.ActiveFocus(Tracker.CurrentApp);
+            if (f is not { } s)
+            {
+                if (_focusEnd != null) { _focusEnd = null; UpdateTip(); } // ended early on the Focus page
+                return;
+            }
+            if (now >= s.PlanEnd)
+            {
+                _store.EndFocus(s.Id, s.PlanEnd);
+                _focusEnd = null;
+                UpdateTip();
+                Notify(FocusRule.Done(s.PlanEnd - s.Start, s.Blocked));
+                return;
+            }
+            _focusEnd = s.PlanEnd;
+            UpdateTip();
+            if (s.BlocksName is { } name && !_locked && Tracker.CurrentApp is { } app
+                && LimitRule.ShouldBlock(TimeSpan.Zero, TimeSpan.Zero, true, app) // never Windows' own programs
+                && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
+            {
+                ShowWindow(hwnd, 6); // SW_MINIMIZE
+                _store.FocusBlocked(s.Id);
+                if (now - _focusNoticeAt >= TimeSpan.FromMinutes(1))
+                {
+                    _focusNoticeAt = now;
+                    Notify(FocusRule.Blocked(name, s.PlanEnd - now), save: false);
+                }
+            }
+        }
+        catch (SqliteException e) { Log(e); }
+    }
     static readonly Dictionary<string, DateTime> BlockNoticeAt = new(StringComparer.OrdinalIgnoreCase);
 
     // Like app limits, for a whole category: warn 5 minutes before, at the limit, then every 30 minutes over.
@@ -616,7 +657,9 @@ internal static unsafe class Program
         }
     }
 
-    static string TipText() => Tracker.Paused ? "Sundial · paused" : $"Sundial · {Format(_store.TrackedToday())} today";
+    static string TipText() => Tracker.Paused ? "Sundial · paused"
+        : _focusEnd is { } end ? $"Sundial · focusing, {Format(end - DateTime.UtcNow)} left"
+        : $"Sundial · {Format(_store.TrackedToday())} today";
 
     static void ShowMenu()
     {

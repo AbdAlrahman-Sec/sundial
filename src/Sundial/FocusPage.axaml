@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.FocusPage"
+             x:DataType="local:FocusView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="28">
+
+      <StackPanel>
+        <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Focus" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- A session running: the time left, and a way to stop early. -->
+      <Border Classes="group" Padding="24,20" IsVisible="{Binding Running}">
+        <Grid ColumnDefinitions="*,16,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="caption" Text="FOCUSING" />
+            <TextBlock x:Name="Countdown" FontSize="44" FontWeight="Bold" LetterSpacing="-1" FontFeatures="tnum" />
+            <TextBlock Classes="muted" Text="{Binding RunningDetail}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="flat" Content="End session" Padding="14,0" VerticalAlignment="Center" Click="OnEnd" />
+        </Grid>
+      </Border>
+
+      <!-- Start one: how long, and which apps to keep away. -->
+      <StackPanel IsVisible="{Binding !Running}">
+        <TextBlock Classes="h2" Text="Start a session" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="The apps you turn on here are minimized whenever they're opened, until the session ends." />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto,12,Auto" Margin="0,12">
+              <TextBlock Text="Length" FontWeight="Medium" VerticalAlignment="Center" />
+              <Button Grid.Column="3" x:Name="Start" Classes="primary" Content="Start focus" Padding="20,0" Click="OnStart" />
+              <Border Grid.Column="1" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
+                <StackPanel x:Name="Lengths" Orientation="Horizontal">
+                  <Button Classes="pill" Tag="25" Content="25 min" Click="OnLength" />
+                  <Button Classes="pill" Tag="50" Content="50 min" Click="OnLength" />
+                  <Button Classes="pill" Tag="90" Content="90 min" Click="OnLength" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <TextBlock Classes="muted" FontSize="13" Margin="0,4,0,16" IsVisible="{Binding !HasApps}" TextWrapping="Wrap"
+                       Text="No apps used this week yet. Use your PC for a while and they'll show up here." />
+            <ItemsControl ItemsSource="{Binding Apps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:FocusApp">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="0,0.5,0,0" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,Auto">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Panel>
+                          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Panel>
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="4" IsChecked="{Binding Chosen, Mode=OneTime}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    IsCheckedChanged="OnAppSwitch"
+                                    AutomationProperties.Name="{Binding Name, StringFormat='Block {0} during focus'}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- How past sessions went. -->
+      <StackPanel IsVisible="{Binding HasHistory}">
+        <TextBlock Classes="h2" Text="Recent sessions" />
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding History}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:FocusRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                  <Grid ColumnDefinitions="*,16,Auto">
+                    <StackPanel>
+                      <TextBlock Text="{Binding When}" FontWeight="Medium" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Length}" FontWeight="Medium" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
