@@ -20,7 +20,6 @@ public partial class MainWindow : Window
     DateTime _day = DateTime.Today;
     readonly SystemStats _stats = new();
     readonly DispatcherTimer _live, _refresh;
-    readonly Dictionary<string, Bitmap?> _icons = new();
 
     public MainWindow()
     {
@@ -46,7 +45,7 @@ public partial class MainWindow : Window
 
         var hours = d.HourMinutes.Select((m, h) => new HourBar(
             Math.Min(m, 60) / 60 * ChartHeight,
-            $"{h:00}:00  {Format(TimeSpan.FromMinutes(m))}")).ToList();
+            $"{h:00}:00  {Ui.Format(TimeSpan.FromMinutes(m))}")).ToList();
 
         var apps = shown.Select((a, i) =>
         {
@@ -54,9 +53,9 @@ public partial class MainWindow : Window
             var limit = a.LimitMinutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
             bool over = limit is { } l && a.Time > l;
             var detail = limit is not { } lim ? share
-                : over ? $"{Format(a.Time - lim)} over the {Format(lim)} limit"
-                : $"Limit {Format(lim)} · {share}";
-            return new AppRow(a.Id, a.Name, detail, over, Format(a.Time), LoadIcon(a.IconFile), Mono(a.Name),
+                : over ? $"{Ui.Format(a.Time - lim)} over the {Ui.Format(lim)} limit"
+                : $"Limit {Ui.Format(lim)} · {share}";
+            return new AppRow(a.Id, a.Name, detail, over, Ui.Format(a.Time), Ui.Icon(a.IconFile), Ui.Mono(a.Name),
                 a.Time.TotalMinutes / max, limit is { } x ? x.TotalMinutes / max : -1, limit != null,
                 new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
         }).ToList();
@@ -69,11 +68,11 @@ public partial class MainWindow : Window
         {
             var diff = d.Total - avg;
             compare = Math.Abs(diff.TotalMinutes) < 5 ? "About your 7-day average"
-                : $"{Format(diff.Duration())} {(diff < TimeSpan.Zero ? "less" : "more")} than your 7-day average";
+                : $"{Ui.Format(diff.Duration())} {(diff < TimeSpan.Zero ? "less" : "more")} than your 7-day average";
         }
 
         var title = _day == DateTime.Today ? "Today" : _day == DateTime.Today.AddDays(-1) ? "Yesterday" : _day.ToString("dddd");
-        DataContext = new DayView(_day.ToString("dddd, d MMMM"), title, Format(d.Total), compare,
+        DataContext = new DayView(_day.ToString("dddd, d MMMM"), title, Ui.Format(d.Total), compare,
             hours, apps, apps.Count > 0, alerts, alerts.Count > 0,
             alerts.Count == 0 ? "" : alerts.Count == 1 ? "1 alert" : $"{alerts.Count} alerts", _day < DateTime.Today);
     }
@@ -93,28 +92,6 @@ public partial class MainWindow : Window
         GpuValue.Text = gpu is { } g ? $"{g * 100:0}%" : "n/a";
         if (gpu is { } v) GpuSpark.Push(v);
     }
-
-    Bitmap? LoadIcon(string? file)
-    {
-        if (file == null) return null;
-        if (!_icons.TryGetValue(file, out var bmp))
-        {
-            try { bmp = new Bitmap(Path.Combine(Data.IconDir, file)); }
-            catch (Exception e) when (e is IOException or ArgumentException) { bmp = null; } // missing/corrupt: show letters
-            _icons[file] = bmp;
-        }
-        return bmp;
-    }
-
-    static string Mono(string name)
-    {
-        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var s = words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : name.Length > 1 ? name[..2] : name;
-        return s.Length > 1 ? char.ToUpperInvariant(s[0]) + s[1..] : s.ToUpperInvariant();
-    }
-
-    static string Format(TimeSpan t) =>
-        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}m" : "0m";
 
     AppRow? _limitRow;
 
@@ -151,7 +128,6 @@ public partial class MainWindow : Window
         _live.Stop();
         _refresh.Stop();
         _stats.Dispose();
-        foreach (var b in _icons.Values) b?.Dispose();
         base.OnClosed(e);
     }
 }

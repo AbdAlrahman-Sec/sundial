@@ -1,13 +1,22 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Avalonia.Threading;
 
 namespace Sundial.App;
 
 public partial class App : Application
 {
+    // After the last window is gone the process stays warm this long, so the next tray click is instant.
+    static readonly TimeSpan StayWarm = TimeSpan.FromMinutes(5);
+
     static string SettingsFile => Path.Combine(Data.Dir, "theme.txt");
+    static IClassicDesktopStyleApplicationLifetime? _desktop;
+    static MainWindow? _main;
+    static PopupWindow? _popupWindow;
+    static DateTime _lastUse = DateTime.UtcNow;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -15,8 +24,45 @@ public partial class App : Application
     {
         SetTheme(File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile).Trim() : "system", save: false);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            _desktop = desktop;
+            if (Program.StartWithPopup) ShowPopup(); else ShowDashboard();
+            Program.Listen();
+            new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => ExitIfIdle()).Start();
+        }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    public static void ShowDashboard()
+    {
+        _popupWindow?.HidePopup();
+        if (_main == null)
+        {
+            _main = new MainWindow();
+            _main.Closed += (_, _) => { _main = null; Touch(); };
+            _main.Show();
+        }
+        else if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+    }
+
+    public static void ShowPopup()
+    {
+        if (_popupWindow == null)
+        {
+            _popupWindow = new PopupWindow();
+            _popupWindow.Closed += (_, _) => _popupWindow = null; // e.g. Alt+F4
+        }
+        _popupWindow.Toggle();
+    }
+
+    public static void Touch() => _lastUse = DateTime.UtcNow;
+
+    static void ExitIfIdle()
+    {
+        bool inUse = _main != null || _popupWindow?.IsVisible == true;
+        if (inUse) Touch();
+        else if (DateTime.UtcNow - _lastUse > StayWarm) _desktop?.Shutdown();
     }
 
     public static string Theme { get; private set; } = "system";

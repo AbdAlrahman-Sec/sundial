@@ -1,0 +1,137 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Sundial.App"
+        x:Class="Sundial.App.PopupWindow"
+        x:DataType="local:PopupView"
+        Title="Sundial"
+        Width="360" SizeToContent="Height" CanResize="False"
+        ShowInTaskbar="False" Topmost="True"
+        SystemDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="0"
+        Background="{DynamicResource Side}"
+        Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontSize="13">
+  <Window.Transitions>
+    <Transitions>
+      <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+    </Transitions>
+  </Window.Transitions>
+
+  <StackPanel Margin="12" Spacing="10">
+
+    <!-- Screen time -->
+    <Border Classes="group" Padding="16,14,16,10">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="muted" Text="Screen time today" />
+            <TextBlock Text="{Binding Total}" FontSize="28" FontWeight="Bold" LetterSpacing="-0.5" />
+          </StackPanel>
+          <Border Grid.Column="1" VerticalAlignment="Top" CornerRadius="10" Padding="9,3" Background="{DynamicResource Fill}"
+                  IsVisible="{Binding Paused}">
+            <TextBlock Text="Paused" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" />
+          </Border>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Hours}" Height="40" Margin="0,10,0,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Columns="24" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:HourBar">
+              <Border VerticalAlignment="Bottom" Height="{Binding Height}" Margin="1,0" CornerRadius="2,2,0,0"
+                      Background="{DynamicResource Accent}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Height="0.5" Background="{DynamicResource Sep}" />
+        <UniformGrid Columns="4" Margin="0,4,0,0">
+          <TextBlock Classes="muted" FontSize="10" Text="00" />
+          <TextBlock Classes="muted" FontSize="10" Text="06" />
+          <TextBlock Classes="muted" FontSize="10" Text="12" />
+          <TextBlock Classes="muted" FontSize="10" Text="18" />
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+
+    <!-- Most used -->
+    <Border Classes="group" Padding="16,10,16,6">
+      <StackPanel>
+        <TextBlock Classes="caption" Text="Most used" Margin="0,0,0,4" />
+        <TextBlock Classes="muted" Text="Nothing tracked yet today." Margin="0,4,0,8" IsVisible="{Binding !HasApps}" />
+        <ItemsControl ItemsSource="{Binding Apps}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:PopupApp">
+              <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,6">
+                <Grid ColumnDefinitions="24,10,*,8,Auto" RowDefinitions="Auto,Auto">
+                  <Border Grid.RowSpan="2" Width="24" Height="24" CornerRadius="6" Background="{DynamicResource Fill}" VerticalAlignment="Center">
+                    <Panel>
+                      <TextBlock Text="{Binding Mono}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                      <Image Source="{Binding Icon}" Width="18" Height="18" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    </Panel>
+                  </Border>
+                  <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="4" Text="{Binding Time}" FontWeight="Medium" Classes.over="{Binding IsOver}" HorizontalAlignment="Right" />
+                  <local:UsageBar Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="10" Margin="0,2,0,0"
+                                  Used="{Binding Used}" Limit="{Binding Limit}"
+                                  Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                                  Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- Limits + System -->
+    <Grid ColumnDefinitions="*,10,*">
+      <Border Classes="group" Padding="14,10,14,12">
+        <StackPanel>
+          <TextBlock Classes="caption" Text="Limits" Margin="0,0,0,6" />
+          <TextBlock Classes="muted" Text="None set today" IsVisible="{Binding !HasLimits}" />
+          <ItemsControl ItemsSource="{Binding Limits}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:LimitItem">
+                <Grid ColumnDefinitions="*,6,Auto" Margin="0,2">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="muted" Classes.over="{Binding IsOver}" FontWeight="Medium" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="group" Padding="14,10,14,12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption" Text="System" Margin="0,0,0,2" />
+          <Grid ColumnDefinitions="32,*,36">
+            <TextBlock Classes="muted" Text="CPU" />
+            <local:UsageBar x:Name="CpuBar" Grid.Column="1" Height="12" Track="{DynamicResource Fill}" Fill="{DynamicResource Spark}" />
+            <TextBlock x:Name="CpuText" Grid.Column="2" FontSize="12" FontWeight="Medium" HorizontalAlignment="Right" Text="–" />
+          </Grid>
+          <Grid ColumnDefinitions="32,*,36">
+            <TextBlock Classes="muted" Text="RAM" />
+            <local:UsageBar x:Name="RamBar" Grid.Column="1" Height="12" Track="{DynamicResource Fill}" Fill="{DynamicResource Spark}" />
+            <TextBlock x:Name="RamText" Grid.Column="2" FontSize="12" FontWeight="Medium" HorizontalAlignment="Right" Text="–" />
+          </Grid>
+          <Grid ColumnDefinitions="32,*,36">
+            <TextBlock Classes="muted" Text="GPU" />
+            <local:UsageBar x:Name="GpuBar" Grid.Column="1" Height="12" Track="{DynamicResource Fill}" Fill="{DynamicResource Spark}" />
+            <TextBlock x:Name="GpuText" Grid.Column="2" FontSize="12" FontWeight="Medium" HorizontalAlignment="Right" Text="–" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Actions -->
+    <Grid ColumnDefinitions="*,10,*">
+      <Button Classes="flat" Content="{Binding PauseLabel}" IsEnabled="{Binding AgentRunning}" Click="OnPause" />
+      <Button Grid.Column="2" Classes="primary" Content="Open Sundial" Click="OnOpen" />
+    </Grid>
+  </StackPanel>
+</Window>

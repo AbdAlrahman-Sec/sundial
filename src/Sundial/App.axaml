@@ -36,6 +36,32 @@
     <Style Selector="Button.icon.on">
       <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     </Style>
+    <!-- Popup buttons -->
+    <Style Selector="Button.flat, Button.primary">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="{DynamicResource Fill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.flat:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    </Style>
     <Style Selector="Border.group">
       <Setter Property="Background" Value="{DynamicResource Group}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GroupEdge}" />
@@ -89,6 +115,8 @@
           <SolidColorBrush x:Key="Hover" Color="#E0E0E4" />
           <SolidColorBrush x:Key="Select" Color="#DCDCE0" />
           <SolidColorBrush x:Key="Accent" Color="#9A6A0C" />
+          <SolidColorBrush x:Key="AccentHover" Color="#875D0A" />
+          <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Spark" Color="#48484A" />
           <SolidColorBrush x:Key="Alert" Color="#D1291F" />
         </ResourceDictionary>
@@ -106,6 +134,8 @@
           <SolidColorBrush x:Key="Hover" Color="#48484A" />
           <SolidColorBrush x:Key="Select" Color="#3A3A3C" />
           <SolidColorBrush x:Key="Accent" Color="#DDA63F" />
+          <SolidColorBrush x:Key="AccentHover" Color="#E6B556" />
+          <SolidColorBrush x:Key="OnAccent" Color="#1C1C1E" />
           <SolidColorBrush x:Key="Spark" Color="#C7C7CC" />
           <SolidColorBrush x:Key="Alert" Color="#FF6961" />
         </ResourceDictionary>

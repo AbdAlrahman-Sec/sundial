@@ -10,6 +10,8 @@ namespace Sundial.Agent;
 internal static unsafe class Program
 {
     const uint WM_TRAY = WM_APP + 1;
+    // Sent by the Sundial app (popup's Pause button). Both return 1 if tracking is paused.
+    const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3;
     const nuint TickTimer = 1;
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
     static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(5);
@@ -106,9 +108,9 @@ internal static unsafe class Program
                     return 0;
                 case WM_TRAY:
                     var ev = (uint)(lParam & 0xFFFF);
-                    if (ev == WM_LBUTTONUP) OpenDashboard();
+                    if (ev == WM_LBUTTONUP) OpenUi(popup: true);
                     if (ev == WM_RBUTTONUP) ShowMenu();
-                    if (ev == NIN_BALLOONUSERCLICK) OpenDashboard();
+                    if (ev == NIN_BALLOONUSERCLICK) OpenUi(popup: false);
                     return 0;
                 case WM_WTSSESSION_CHANGE:
                     if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); }
@@ -121,6 +123,12 @@ internal static unsafe class Program
                 case WM_QUERYENDSESSION:
                     Flush();
                     return 1;
+                case WM_TOGGLE_PAUSE:
+                    Tracker.SetPaused(!Tracker.Paused, now);
+                    UpdateTip();
+                    return Tracker.Paused ? 1 : 0;
+                case WM_QUERY_PAUSE:
+                    return Tracker.Paused ? 1 : 0;
                 case WM_DESTROY:
                     PostQuitMessage(0);
                     return 0;
@@ -340,19 +348,26 @@ internal static unsafe class Program
         var cmd = (nuint)TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, p.X, p.Y, 0, _hwnd, 0);
         DestroyMenu(menu);
 
-        if (cmd == CmdOpen) OpenDashboard();
+        if (cmd == CmdOpen) OpenUi(popup: false);
         else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
         else if (cmd == CmdFolder) Process.Start("explorer.exe", _dataDir)?.Dispose();
         else if (cmd == CmdQuit) DestroyWindow(_hwnd);
     }
 
-    // The dashboard is a separate process that only runs while its window is open.
-    static void OpenDashboard()
+    // The UI (popup and dashboard) is a separate process that only runs while it is in use.
+    // If it is already running, a named event wakes it, which is much faster than starting it.
+    static void OpenUi(bool popup)
     {
         Flush(); // so it shows the last minute too
+        AllowSetForegroundWindow(-1); // let the UI process take focus; we have the right from the tray click
+        if (EventWaitHandle.TryOpenExisting(popup ? @"Local\Sundial.App.Popup" : @"Local\Sundial.App.Dashboard", out var wake))
+        {
+            using (wake) wake.Set();
+            return;
+        }
         var exe = Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
-        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose();
-        else Log(new FileNotFoundException("Dashboard not found next to the agent", exe));
+        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe, popup ? "--popup" : "") { UseShellExecute = false })?.Dispose();
+        else Log(new FileNotFoundException("Sundial.exe not found next to the agent", exe));
     }
 
     static string Format(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";

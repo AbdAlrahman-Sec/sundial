@@ -23,7 +23,7 @@ dotnet build src\Sundial -c Release
 bin\Release\Sundial.Agent.exe
 ```
 
-Left-click the tray icon to open the dashboard, right-click for the menu.
+Left-click the tray icon for the popup (today at a glance, pause, system load); right-click for the menu. The UI process stays warm for 5 minutes after its last window closes, so the next click opens instantly.
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass).
 

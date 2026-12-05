@@ -1,37 +1,48 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace Sundial.App;
 
 internal static partial class Program
 {
+    public static bool StartWithPopup;
+    static EventWaitHandle _popup = null!, _dashboard = null!;
+
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
+        StartWithPopup = args.Contains("--popup");
 
-        // One dashboard at a time: a second launch (e.g. tray click) brings the open one forward.
-        using var single = new Mutex(true, @"Local\Sundial.App", out bool first);
+        // One UI process at a time. It owns two named events; the agent (or a second launch) sets one to wake it,
+        // which shows the popup or dashboard instantly instead of starting a new process.
+        _popup = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Popup", out bool first);
+        _dashboard = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Dashboard");
         if (!first)
         {
-            var me = Environment.ProcessId;
-            foreach (var p in Process.GetProcessesByName("Sundial"))
-                using (p)
-                    if (p.Id != me && p.MainWindowHandle != 0)
-                    {
-                        ShowWindow(p.MainWindowHandle, 9); // SW_RESTORE
-                        SetForegroundWindow(p.MainWindowHandle);
-                    }
+            AllowSetForegroundWindow(-1); // pass our right to take focus on to the running instance
+            (StartWithPopup ? _popup : _dashboard).Set();
             return 0;
         }
 
-        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         return 0;
     }
 
-    [LibraryImport("user32.dll")] private static partial int ShowWindow(nint hwnd, int cmd);
-    [LibraryImport("user32.dll")] private static partial int SetForegroundWindow(nint hwnd);
+    // Called once the UI is up.
+    public static void Listen() => new Thread(() =>
+    {
+        WaitHandle[] wake = [_popup, _dashboard];
+        while (true)
+        {
+            int which = WaitHandle.WaitAny(wake);
+            Dispatcher.UIThread.Post(() => { if (which == 0) App.ShowPopup(); else App.ShowDashboard(); });
+        }
+    }) { IsBackground = true, Name = "wake" }.Start();
+
+    [LibraryImport("user32.dll")] private static partial int AllowSetForegroundWindow(int pid);
 }
 
 internal static class SelfTest
