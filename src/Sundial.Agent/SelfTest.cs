@@ -68,6 +68,10 @@ internal static class SelfTest
                 st.Save([new Session(@"C:\Windows\explorer.exe", o0, o0.AddMinutes(1)), new Session(@"C:\a\Update.exe", o0.AddMinutes(1), o0.AddMinutes(2)),
                          new Session(@"C:\b\Update.exe", o0.AddMinutes(2), o0.AddMinutes(3))]);
                 var byExe = st.AppsByExe();
+                st.SaveSystem(o0, 0.25, 0.6, null);
+                st.SaveSystem(o0.AddSeconds(30), 0.5, 0.61, 0.1);
+                st.PruneSystem(o0.AddDays(90).AddSeconds(15)); // drops only the first
+                Check(st.SystemCount() == 1, "system samples");
                 Check(byExe.GetValueOrDefault("CLAUDE.exe") == @"C:\x\claude.exe" && !byExe.ContainsKey("explorer.exe") && !byExe.ContainsKey("Update.exe"), "tray apps");
             }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"

@@ -88,6 +88,12 @@ internal static class SelfTest
             [new SiteUsage("YouTube", TimeSpan.FromMinutes(40), "Entertainment")]);
         ok &= split.SequenceEqual([("Entertainment", TimeSpan.FromMinutes(40)), ("Productivity", TimeSpan.FromMinutes(30)), ("Other", TimeSpan.FromMinutes(20))]);
 
+        // System history: 5-minute averages, peak with its time; GPU missing on some samples doesn't drag the average down.
+        var d0 = new DateTime(2026, 3, 10);
+        var sys = Data.SummarizeSystem(d0, [(d0.AddHours(9), 0.2, 0.5, null), (d0.AddHours(9).AddSeconds(30), 0.4, 0.5, 0.3), (d0.AddHours(14), 0.9, 0.7, 0.1)]);
+        ok &= sys.Points.Count == 2 && Math.Abs(sys.Points[0].Cpu - 0.3) < 1e-9 && sys.Points[0].Gpu == 0.3
+              && sys.Cpu!.Peak == 0.9 && sys.Cpu.PeakAt == d0.AddHours(14) && Math.Abs(sys.Gpu!.Average - 0.2) < 1e-9;
+
         Console.WriteLine(ok ? "selftest ok" : "selftest FAILED");
         return ok ? 0 : 1;
     }

@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 
-namespace Sundial.App;
+namespace Sundial;
 
-// Live machine-wide CPU, memory and GPU, sampled only while the dashboard is open.
+// Machine-wide CPU, memory and GPU. The agent saves a sample every 30 s; the dashboard and popup read it live.
 public sealed unsafe partial class SystemStats : IDisposable
 {
     long _idle, _kernel, _user;

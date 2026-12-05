@@ -83,6 +83,12 @@ public sealed class Store : IDisposable
                 end_ms   INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS open_sessions_end ON open_sessions(end_ms);
+            CREATE TABLE IF NOT EXISTS system (
+                t_ms INTEGER PRIMARY KEY,
+                cpu  REAL NOT NULL,
+                mem  REAL NOT NULL,
+                gpu  REAL
+            );
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -222,6 +228,16 @@ public sealed class Store : IDisposable
             .Where(g => g.Count() == 1 && g.Key.Length > 0)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
+
+    // Machine-wide CPU, memory and GPU (0..1; GPU null if the driver has no counters), for the Day tab's history.
+    public void SaveSystem(DateTime now, double cpu, double mem, double? gpu) =>
+        Exec("INSERT OR REPLACE INTO system (t_ms, cpu, mem, gpu) VALUES ($t, $c, $m, $g)",
+            ("$t", Ms(now)), ("$c", cpu), ("$m", mem), ("$g", gpu is { } g ? (object)g : DBNull.Value));
+
+    // shortcut: keeps 90 days of samples (~2,900 rows a day); make it a setting if anyone wants longer.
+    public void PruneSystem(DateTime now) => Exec("DELETE FROM system WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
+
+    public long SystemCount() => Scalar("SELECT COUNT(*) FROM system");
 
     public long OpenSessionCount() => Scalar("SELECT COUNT(*) FROM open_sessions");
     public long OpenMs() => Scalar("SELECT COALESCE(SUM(end_ms - start_ms), 0) FROM open_sessions");

@@ -40,6 +40,7 @@ internal static unsafe class Program
     static ResourceWatch _watch = null!;
     static HashSet<string> _limited = new();
     static Dictionary<string, string> _appsByExe = new();
+    static readonly SystemStats Sys = new();
     static Dictionary<string, int> _categoryLimits = new();
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
@@ -228,6 +229,8 @@ internal static unsafe class Program
         {
             var programs = Sampler.Sample(now);
             var (used, total) = Memory();
+            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, Sys.Gpu()); }
+            catch (SqliteException e) { Log(e); }
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);
             if (_rules.Count > 0) CheckRules(now, programs);
@@ -257,6 +260,7 @@ internal static unsafe class Program
         LimitStage.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
+        try { _store.PruneSystem(DateTime.UtcNow); } catch (SqliteException e) { Log(e); }
     }
 
     static void CheckLimit(DateTime now)

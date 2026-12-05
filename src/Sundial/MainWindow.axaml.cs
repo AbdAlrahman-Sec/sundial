@@ -144,24 +144,42 @@ public partial class MainWindow : Window
             arrow == "" ? null : Geometry.Parse(arrow), hours, facts, apps, apps.Count > 0, alerts, alerts.Count > 0,
             alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
         DayBreakdown.Show(d.Apps, d.Sites ?? []);
+        ShowSystem(today);
     }
 
+    // The whole day's CPU, memory and GPU from the agent's samples. Today the big numbers stay live (Sample); other days show the average.
+    void ShowSystem(bool today)
+    {
+        var s = Data.System(_day);
+        CpuLine.Show(s.Points.Select(p => (p.At, p.Cpu)).ToList());
+        MemLine.Show(s.Points.Select(p => (p.At, p.Mem)).ToList());
+        GpuLine.Show(s.Points.Where(p => p.Gpu != null).Select(p => (p.At, p.Gpu!.Value)).ToList());
+        string Note(SysSummary? x) => x is not { } v ? (today ? "Recording since the agent started" : "Nothing recorded this day")
+            : $"Avg {v.Average * 100:0}% · peak {v.Peak * 100:0}% at {v.PeakAt:HH:mm}";
+        CpuNote.Text = Note(s.Cpu);
+        MemNote.Text = Note(s.Mem);
+        GpuNote.Text = Note(s.Gpu);
+        SystemNote.Text = today ? "Live · today" : "Whole day";
+        LiveDot.IsVisible = today;
+        CpuLine.Stroke = MemLine.Stroke = GpuLine.Stroke = Brush("Spark");
+        if (today) { Sample(); return; }
+        CpuValue.Text = s.Cpu is { } c ? $"{c.Average * 100:0}%" : "–";
+        MemValue.Text = s.Mem is { } m ? $"{m.Average * 100:0}%" : "–";
+        MemLabel.Text = "Memory";
+        GpuValue.Text = s.Gpu is { } g ? $"{g.Average * 100:0}%" : "–";
+    }
+
+    // Live numbers, while today is on screen.
     void Sample()
     {
         var cpu = _stats.Cpu();
-        CpuValue.Text = $"{cpu * 100:0}%";
-        CpuSpark.Push(cpu);
-        CpuSpark.Stroke = Brush(cpu >= 0.85 ? "Alert" : "Spark"); // red while the machine is close to full
-
         var (used, total) = _stats.Memory();
+        var gpu = _stats.Gpu();
+        if (_day != DateTime.Today) return;
+        CpuValue.Text = $"{cpu * 100:0}%";
         MemValue.Text = $"{used:0.0} GB · {used / total * 100:0}%";
         MemLabel.Text = $"Memory of {total:0} GB";
-        MemSpark.Push(used / total);
-        MemSpark.Stroke = Brush(used / total >= 0.9 ? "Alert" : "Spark");
-
-        var gpu = _stats.Gpu();
         GpuValue.Text = gpu is { } g ? $"{g * 100:0}%" : "n/a";
-        if (gpu is { } v) GpuSpark.Push(v);
     }
 
     IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;

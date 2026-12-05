@@ -9,6 +9,10 @@ public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Diction
 // Also used for websites (no icon, no limit). Key: what a category choice is saved under.
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
     string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default); // OpenToday: a window open, in front or not
+// The machine over a day, from the agent's 30 s samples. Points: 5-minute averages; peaks from the raw samples.
+public sealed record SystemDay(List<SysPoint> Points, SysSummary? Cpu, SysSummary? Mem, SysSummary? Gpu);
+public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu); // At: since midnight
+public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
     DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
@@ -463,6 +467,43 @@ public static class Data
     }
 
     static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
+    public static SystemDay System(DateTime day)
+    {
+        var raw = new List<(DateTime T, double Cpu, double Mem, double? Gpu)>();
+        try
+        {
+            using var db = OpenRead();
+            if (db != null)
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT t_ms, cpu, mem, gpu FROM system WHERE t_ms >= $from AND t_ms < $to ORDER BY t_ms";
+                cmd.Parameters.AddWithValue("$from", Ms(day.Date));
+                cmd.Parameters.AddWithValue("$to", Ms(day.Date.AddDays(1)));
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) raw.Add((Local(r.GetInt64(0)), r.GetDouble(1), r.GetDouble(2), r.IsDBNull(3) ? null : r.GetDouble(3)));
+            }
+        }
+        catch (SqliteException) { } // an agent from before system history: no table yet
+        return SummarizeSystem(day, raw);
+    }
+
+    public static SystemDay SummarizeSystem(DateTime day, List<(DateTime T, double Cpu, double Mem, double? Gpu)> raw)
+    {
+        var points = raw.GroupBy(s => (int)((s.T - day.Date).TotalMinutes / 5))
+            .Select(g => new SysPoint(TimeSpan.FromMinutes(g.Key * 5 + 2.5), g.Average(s => s.Cpu), g.Average(s => s.Mem),
+                g.Any(s => s.Gpu != null) ? g.Where(s => s.Gpu != null).Average(s => s.Gpu!.Value) : null))
+            .ToList();
+        SysSummary? Sum(IEnumerable<(DateTime T, double V)> values)
+        {
+            var list = values.ToList();
+            if (list.Count == 0) return null;
+            var peak = list.MaxBy(v => v.V);
+            return new SysSummary(list.Average(v => v.V), peak.V, peak.T);
+        }
+        return new SystemDay(points, Sum(raw.Select(s => (s.T, s.Cpu))), Sum(raw.Select(s => (s.T, s.Mem))),
+            Sum(raw.Where(s => s.Gpu != null).Select(s => (s.T, s.Gpu!.Value))));
+    }
+
     static long Ms(DateTime local) => new DateTimeOffset(local).ToUnixTimeMilliseconds();
     static DateTime Local(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime;
 }
