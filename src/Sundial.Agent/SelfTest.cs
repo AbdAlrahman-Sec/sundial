@@ -62,6 +62,10 @@ internal static class SelfTest
                 ("Zen Browser", null),
                 ("Secret - YouTube — Mozilla Firefox Private Browsing", null),
                 ("Just a page title - Google Chrome", null),
+                ("Caedrel - Twitch - Zen Browser", "Twitch"),
+                ("Caedrel - Live on Twitch — Zen Browser", "Twitch"),
+                ("Using Claude for code - Medium - Google Chrome", "Medium"),
+                ("Opportunity Discovery Overview | HackerOne - Google Chrome", "HackerOne"),
             })
                 Check(Sites.FromTitle(title) == site, $"site: {title} → {Sites.FromTitle(title) ?? "null"}");
             Check(Sites.IsBrowser(@"C:\Program Files\Zen Browser\zen.exe") && !Sites.IsBrowser(@"C:\x\msedgewebview2.exe"), "browsers");

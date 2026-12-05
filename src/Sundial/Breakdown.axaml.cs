@@ -27,7 +27,7 @@ public partial class Breakdown : UserControl
         var top = sites.Take(maxSites).ToList();
         var max = top.Select(s => s.Time.TotalMinutes).DefaultIfEmpty(1).Max();
         var rows = top.Select((s, i) => new SiteRow(s.Name, $"{s.Category} · {s.Time.TotalMinutes / browsing * 100:0}% of browsing",
-            Ui.Format(s.Time), Ui.Mono(s.Name), Categories.ColorOf(s.Category), s.Time.TotalMinutes / max,
+            Ui.Format(s.Time), s.Name[..1].ToUpperInvariant(), Categories.ColorOf(s.Category), s.Time.TotalMinutes / max,
             new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         // The split bar: one star column per category, with a hairline gap between.

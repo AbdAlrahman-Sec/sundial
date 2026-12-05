@@ -60,6 +60,9 @@ public static partial class Sites
         for (int i = parts.Count - 1; i >= 0; i--) // the site name is usually last, sometimes first
             if (Match(parts[i]) is { } known) return known;
         if (parts.Any(p => Subreddit().IsMatch(p))) return "Reddit";
+        // "Caedrel - Live on Twitch": the site named inside the last part. Last part only, so "Using Claude - Medium" stays Medium.
+        foreach (var k in Known)
+            if (k.Name.Length >= 4 && Regex.IsMatch(parts[^1], $@"(^|\s){Regex.Escape(k.Name)}(\s|$)", RegexOptions.IgnoreCase)) return k.Name;
 
         var last = parts[^1];
         if (Domain().IsMatch(last)) return last.ToLowerInvariant();

@@ -238,7 +238,7 @@ public static class Data
             }
         }
         catch (SqliteException) { return []; } // older agent without the tables yet
-        return perSite.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value)
+        return perSite.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value) // a 10-second visit still counts
             .Select(kv => new SiteUsage(kv.Key, TimeSpan.FromMinutes(kv.Value), Categories.ForSite(kv.Key, overrides)))
             .Where(s => s.Category != Categories.Hidden).ToList(); // hidden: its time stays with the browser
     }
