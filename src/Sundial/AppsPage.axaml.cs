@@ -1,19 +1,26 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
 public sealed record AppsRow(long Id, string Name, string Detail, bool IsOver, string Today, string Week, string All,
-    Bitmap? Icon, string Mono, int? Limit, Thickness Separator);
-public sealed record AppsView(string Subtitle, List<AppsRow> Apps, bool HasApps, string Empty);
+    Bitmap? Icon, string Mono, int? Limit, double Used, double LimitAt, Thickness Separator);
+public sealed record AppsView(string Subtitle, List<AppsRow> Apps, bool HasApps, List<AppsRow> Idle, string IdleTitle, bool HasIdle,
+    string Empty, bool ShowEmpty);
 
 // Every app Sundial has seen, so a limit can be set even on one not used today.
 public partial class AppsPage : UserControl
 {
     List<AppTotal> _all = [];
+    string _sort = "today"; // today, week, all or name
 
-    public AppsPage() => InitializeComponent();
+    public AppsPage()
+    {
+        InitializeComponent();
+        MarkSort();
+    }
 
     public void Load()
     {
@@ -23,27 +30,67 @@ public partial class AppsPage : UserControl
 
     void OnSearch(object? sender, TextChangedEventArgs e) => Show();
 
+    void OnSort(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string sort }) return;
+        _sort = sort;
+        MarkSort();
+        Show();
+    }
+
+    // The column the list is sorted by reads in the accent color, with a small arrow.
+    void MarkSort()
+    {
+        foreach (var b in new[] { SortName, SortToday, SortWeek, SortAll }) b.Classes.Set("on", (string?)b.Tag == _sort);
+        Classes.Set("by-today", _sort == "today");
+        Classes.Set("by-week", _sort == "week");
+        Classes.Set("by-all", _sort == "all");
+    }
+
+    TimeSpan Period(AppTotal a) => _sort switch { "week" => a.Week, "all" => a.All, _ => a.Today };
+
     void Show()
     {
         var q = Search.Text?.Trim() ?? "";
-        var shown = _all.Where(a => q.Length == 0 || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        var found = _all.Where(a => q.Length == 0 || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var rows = shown.Select((a, i) =>
+        var min = TimeSpan.FromMinutes(1);
+        List<AppTotal> used, idle;
+        if (_sort == "name")
+        {
+            used = found.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            idle = [];
+        }
+        else
+        {
+            used = found.Where(a => Period(a) >= min).OrderByDescending(Period).ToList();
+            idle = found.Where(a => Period(a) < min).OrderByDescending(a => a.LastUsed).ToList();
+        }
+        // One scale per list: the busiest app in the chosen period (or all time, sorted by name), limits included.
+        var max = used.Select(a => Math.Max((_sort == "name" ? a.All : Period(a)).TotalMinutes, _sort == "today" ? a.LimitMinutes ?? 0 : 0))
+            .DefaultIfEmpty(1).Max();
+
+        AppsRow Row(AppTotal a, int i)
         {
             var limit = a.LimitMinutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
             bool over = limit is { } l && a.Today > l;
-            var used = a.LastUsed.Year < 2000 ? "Never used" : $"Last used {Ui.Ago(a.LastUsed)}";
-            var detail = limit is not { } lim ? used
+            var last = a.LastUsed.Year < 2000 ? "Never used" : $"Last used {Ui.Ago(a.LastUsed)}";
+            var detail = limit is not { } lim ? last
                 : over ? $"{Ui.Format(a.Today - lim)} over the {Ui.Format(lim)} limit"
-                : $"Limit {Ui.Format(lim)} · {used}";
+                : $"Limit {Ui.Format(lim)} · {last}";
+            var value = (_sort == "name" ? a.All : Period(a)).TotalMinutes;
+            if (value < 1) value = 0; // seconds only: an empty bar, like the "–" beside it
             return new AppsRow(a.Id, a.Name, detail, over, Dash(a.Today), Dash(a.Week), Dash(a.All),
-                Ui.Icon(a.IconFile), Ui.Mono(a.Name), a.LimitMinutes, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
-        }).ToList();
+                Ui.Icon(a.IconFile), Ui.Mono(a.Name), a.LimitMinutes, value / max,
+                _sort == "today" && limit is { } x ? x.TotalMinutes / max : -1, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
+        }
 
         int limited = _all.Count(a => a.LimitMinutes != null);
         var subtitle = $"{_all.Count} tracked" + (limited > 0 ? $" · {limited} with a daily limit" : "");
-        var empty = _all.Count == 0 ? "Nothing tracked yet." : $"No app matches “{q}”.";
-        DataContext = new AppsView(subtitle, rows, rows.Count > 0, empty);
+        var empty = _all.Count == 0 ? "Nothing tracked yet." : q.Length > 0 ? $"No app matches “{q}”." : "Nothing used in this period.";
+        var idleTitle = _sort switch { "week" => "Not used in the last 7 days", "all" => "Never used", _ => "Not used today" };
+        DataContext = new AppsView(subtitle, used.Select(Row).ToList(), used.Count > 0, idle.Select(Row).ToList(), idleTitle, idle.Count > 0,
+            empty, used.Count == 0);
     }
 
     static string Dash(TimeSpan t) => t < TimeSpan.FromMinutes(1) ? "–" : Ui.Format(t);

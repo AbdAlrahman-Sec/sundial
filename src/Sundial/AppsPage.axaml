@@ -3,6 +3,46 @@
              xmlns:local="using:Sundial.App"
              x:Class="Sundial.App.AppsPage"
              x:DataType="local:AppsView">
+  <UserControl.Styles>
+    <!-- Column captions sort the list; the active one reads in the accent color with an arrow. -->
+    <Style Selector="Button.sort">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.sort:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.sort.on">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.sort Path">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.sort.on Path">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+
+    <!-- Numbers: the sorted column stands out, the others step back. -->
+    <Style Selector="TextBlock.num">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="local|AppsPage.by-today TextBlock.num.today, local|AppsPage.by-week TextBlock.num.week, local|AppsPage.by-all TextBlock.num.all">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.num.over">
+      <Setter Property="Foreground" Value="{DynamicResource Alert}" />
+    </Style>
+  </UserControl.Styles>
+
   <ScrollViewer Margin="0,34,0,0">
     <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
 
@@ -22,44 +62,74 @@
 
       <Border Classes="group" Padding="16,0">
         <StackPanel>
-          <!-- Column captions -->
-          <Grid ColumnDefinitions="32,12,*,12,90,12,90,12,90,8,28" Margin="0,12,0,8">
-            <TextBlock Grid.Column="2" Classes="caption" Text="APP" />
-            <TextBlock Grid.Column="4" Classes="caption" Text="TODAY" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="6" Classes="caption" Text="LAST 7 DAYS" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="8" Classes="caption" Text="ALL TIME" HorizontalAlignment="Right" />
+          <!-- Column captions: click to sort -->
+          <Grid ColumnDefinitions="32,12,*,16,150,16,80,12,80,12,80,8,28" Margin="0,10,0,6">
+            <Button x:Name="SortName" Grid.Column="2" Classes="sort" Tag="name" Click="OnSort" Margin="-4,0,0,0" AutomationProperties.Name="Sort by name">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="APP" />
+                <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="SortToday" Grid.Column="6" Classes="sort" Tag="today" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by today">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
+                <TextBlock Text="TODAY" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="SortWeek" Grid.Column="8" Classes="sort" Tag="week" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by last 7 days">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
+                <TextBlock Text="7 DAYS" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="SortAll" Grid.Column="10" Classes="sort" Tag="all" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by all time">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
+                <TextBlock Text="ALL TIME" />
+              </StackPanel>
+            </Button>
           </Grid>
           <Border Height="0.5" Background="{DynamicResource Sep}" />
-          <TextBlock Classes="muted" Margin="0,18" Text="{Binding Empty}" IsVisible="{Binding !HasApps}" />
-          <ItemsControl ItemsSource="{Binding Apps}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="local:AppsRow">
-                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
-                  <Grid ColumnDefinitions="32,12,*,12,90,12,90,12,90,8,28">
-                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
-                      <Panel>
-                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
-                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                      </Panel>
-                    </Border>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Classes="muted" Classes.over="{Binding IsOver}" Text="{Binding Detail}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="4" Text="{Binding Today}" FontWeight="Medium" Classes.over="{Binding IsOver}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="6" Text="{Binding Week}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="8" Text="{Binding All}" Classes="muted" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    <local:LimitButton Grid.Column="10" AppId="{Binding Id}" Minutes="{Binding Limit}" />
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <TextBlock Classes="muted" Margin="0,18" Text="{Binding Empty}" IsVisible="{Binding ShowEmpty}" />
+          <ItemsControl ItemsSource="{Binding Apps}" x:Name="UsedList" />
         </StackPanel>
       </Border>
+
+      <!-- Apps not used in the chosen period: same rows, set apart -->
+      <StackPanel IsVisible="{Binding HasIdle}">
+        <TextBlock Classes="h2" Text="{Binding IdleTitle}" />
+        <Border Classes="group" Padding="16,0" Opacity="0.85">
+          <ItemsControl ItemsSource="{Binding Idle}" x:Name="IdleList" />
+        </Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
+
+  <UserControl.DataTemplates>
+    <DataTemplate x:DataType="local:AppsRow">
+      <Border Classes="approw" BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+        <Grid ColumnDefinitions="32,12,*,16,150,16,80,12,80,12,80,8,28">
+          <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+            <Panel>
+              <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+              <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Panel>
+          </Border>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="muted" Classes.over="{Binding IsOver}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Used}" Limit="{Binding LimitAt}"
+                          Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                          Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+          <TextBlock Grid.Column="6" Classes="num today" Classes.over="{Binding IsOver}" Text="{Binding Today}" />
+          <TextBlock Grid.Column="8" Classes="num week" Text="{Binding Week}" />
+          <TextBlock Grid.Column="10" Classes="num all" Text="{Binding All}" />
+          <local:LimitButton Grid.Column="12" AppId="{Binding Id}" Minutes="{Binding Limit}" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
 </UserControl>
