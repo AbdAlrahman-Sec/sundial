@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         WeekPage.IsVisible = page == "week";
         AppsPage.IsVisible = page == "apps";
         CategoriesPage.IsVisible = page == "categories";
+        SystemPage.IsVisible = page == "system";
         LimitsPage.IsVisible = page == "limits";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
@@ -79,6 +80,7 @@ public partial class MainWindow : Window
             case "week": WeekPage.Load(); break;
             case "apps": AppsPage.Load(); break;
             case "categories": CategoriesPage.Load(); break;
+            case "system": SystemPage.Load(); break;
             case "limits": LimitsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;

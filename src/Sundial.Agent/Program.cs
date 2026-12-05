@@ -229,7 +229,7 @@ internal static unsafe class Program
         {
             var programs = Sampler.Sample(now);
             var (used, total) = Memory();
-            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, Sys.Gpu()); }
+            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, Sys.Gpu()); _store.SaveProgramHour(now, programs); }
             catch (SqliteException e) { Log(e); }
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);

@@ -78,6 +78,12 @@
                 <TextBlock Text="Categories" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="nav" Tag="system" Click="OnNav" AutomationProperties.Name="System">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M4.5,4.5 H11.5 V11.5 H4.5 Z M6.5,2 V4.5 M9.5,2 V4.5 M6.5,11.5 V14 M9.5,11.5 V14 M2,6.5 H4.5 M2,9.5 H4.5 M11.5,6.5 H14 M11.5,9.5 H14" />
+                <TextBlock Text="System" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="nav" Tag="limits" Click="OnNav" AutomationProperties.Name="Limits">
               <StackPanel Orientation="Horizontal" Spacing="9">
                 <Path Data="M4.5,2 L11.5,2 M4.5,14 L11.5,14 M5.5,2 L5.5,3.5 C5.5,5.5 10.5,6 10.5,8 C10.5,10 5.5,10.5 5.5,12.5 L5.5,14 M10.5,2 L10.5,3.5 C10.5,5.5 5.5,6 5.5,8 C5.5,10 10.5,10.5 10.5,12.5 L10.5,14" />
@@ -108,6 +114,7 @@
     <local:WeekPage x:Name="WeekPage" Grid.Column="1" IsVisible="False" />
     <local:AppsPage x:Name="AppsPage" Grid.Column="1" IsVisible="False" />
     <local:CategoriesPage x:Name="CategoriesPage" Grid.Column="1" IsVisible="False" />
+    <local:SystemPage x:Name="SystemPage" Grid.Column="1" IsVisible="False" />
     <local:LimitsPage x:Name="LimitsPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
     <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />

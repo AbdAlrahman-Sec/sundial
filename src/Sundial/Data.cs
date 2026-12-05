@@ -12,6 +12,7 @@ public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan T
 // The machine over a day, from the agent's 30 s samples. Points: 5-minute averages; peaks from the raw samples.
 public sealed record SystemDay(List<SysPoint> Points, SysSummary? Cpu, SysSummary? Mem, SysSummary? Gpu);
 public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu); // At: since midnight
+public sealed record ProgramUse(string Name, string? IconFile, string Exe, bool IsWindows, double CpuAvg, double CpuPeak, double MemAvg, long MemPeak);
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
@@ -467,7 +468,9 @@ public static class Data
     }
 
     static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
-    public static SystemDay System(DateTime day)
+    public static SystemDay System(DateTime day) => System(day.Date, day.Date.AddDays(1));
+
+    public static SystemDay System(DateTime from, DateTime to)
     {
         var raw = new List<(DateTime T, double Cpu, double Mem, double? Gpu)>();
         try
@@ -477,14 +480,71 @@ public static class Data
             {
                 using var cmd = db.CreateCommand();
                 cmd.CommandText = "SELECT t_ms, cpu, mem, gpu FROM system WHERE t_ms >= $from AND t_ms < $to ORDER BY t_ms";
-                cmd.Parameters.AddWithValue("$from", Ms(day.Date));
-                cmd.Parameters.AddWithValue("$to", Ms(day.Date.AddDays(1)));
+                cmd.Parameters.AddWithValue("$from", Ms(from));
+                cmd.Parameters.AddWithValue("$to", Ms(to));
                 using var r = cmd.ExecuteReader();
                 while (r.Read()) raw.Add((Local(r.GetInt64(0)), r.GetDouble(1), r.GetDouble(2), r.IsDBNull(3) ? null : r.GetDouble(3)));
             }
         }
         catch (SqliteException) { } // an agent from before system history: no table yet
-        return SummarizeSystem(day, raw);
+        return SummarizeSystem(from, raw);
+    }
+
+    // Windows' own processes, named so they read as what they are.
+    static readonly Dictionary<string, string> WindowsNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Memory Compression"] = "Memory Compression", ["System"] = "Windows kernel", ["vmmemWSL"] = "WSL virtual machine",
+        ["vmmem"] = "Virtual machine", ["dwm.exe"] = "Desktop Window Manager", ["MsMpEng.exe"] = "Microsoft Defender",
+        ["svchost.exe"] = "Windows services", ["explorer.exe"] = "Windows Explorer", ["csrss.exe"] = "Windows client runtime",
+    };
+
+    // CPU and memory per program over a period, from the agent's hourly totals. Averages are over the time the PC was
+    // recorded, so a program open for half of it shows half its usual memory. Samples: how many 30 s samples that was.
+    public static (List<ProgramUse> Programs, int Samples) Programs(DateTime from, DateTime to)
+    {
+        var list = new List<ProgramUse>();
+        int samples = 0;
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return (list, 0);
+            using (var c = db.CreateCommand())
+            {
+                c.CommandText = "SELECT COALESCE(SUM(n), 0) FROM program_samples WHERE hour_ms >= $from AND hour_ms < $to";
+                c.Parameters.AddWithValue("$from", Ms(from));
+                c.Parameters.AddWithValue("$to", Ms(to));
+                samples = Convert.ToInt32(c.ExecuteScalar());
+            }
+            if (samples == 0) return (list, 0);
+            // Apps Sundial knows, by exe file name: their own name and icon.
+            var apps = new Dictionary<string, (string Name, string? Icon)>(StringComparer.OrdinalIgnoreCase);
+            using (var c = db.CreateCommand())
+            {
+                c.CommandText = "SELECT path, name, icon FROM apps ORDER BY icon IS NULL";
+                using var r = c.ExecuteReader();
+                while (r.Read()) apps.TryAdd(Path.GetFileName(r.GetString(0)), (r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)));
+            }
+            using (var c = db.CreateCommand())
+            {
+                c.CommandText = """
+                    SELECT name, SUM(cpu_sum), MAX(cpu_peak), SUM(mem_sum), MAX(mem_peak) FROM program_hours
+                    WHERE hour_ms >= $from AND hour_ms < $to GROUP BY name
+                    """;
+                c.Parameters.AddWithValue("$from", Ms(from));
+                c.Parameters.AddWithValue("$to", Ms(to));
+                using var r = c.ExecuteReader();
+                while (r.Read())
+                {
+                    var exe = r.GetString(0);
+                    bool known = apps.TryGetValue(exe, out var app);
+                    var name = known ? app.Name : WindowsNames.GetValueOrDefault(exe) ?? Path.GetFileNameWithoutExtension(exe);
+                    list.Add(new ProgramUse(name, known ? app.Icon : null, exe, WindowsNames.ContainsKey(exe) && !known,
+                        r.GetDouble(1) / samples, r.GetDouble(2), r.GetDouble(3) / samples, r.GetInt64(4)));
+                }
+            }
+        }
+        catch (SqliteException) { } // an agent from before program history: no table yet
+        return (list, samples);
     }
 
     public static SystemDay SummarizeSystem(DateTime day, List<(DateTime T, double Cpu, double Mem, double? Gpu)> raw)

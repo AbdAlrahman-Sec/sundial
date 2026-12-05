@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.SystemPage"
+             x:DataType="local:SystemView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.num">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="local|SystemPage.by-cpu TextBlock.num.cpu, local|SystemPage.by-mem TextBlock.num.mem">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+          <TextBlock Text="System" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+        </StackPanel>
+        <Border Grid.Column="1" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2" VerticalAlignment="Bottom" Margin="0,0,0,4">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="RangeToday" Classes="pill" Tag="today" Click="OnRange" Content="Today" />
+            <Button x:Name="RangeWeek" Classes="pill" Tag="week" Click="OnRange" Content="7 days" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- The machine over the period -->
+      <Border Classes="group" Padding="0,16">
+        <ItemsControl ItemsSource="{Binding Facts}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:Fact">
+              <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="22,2">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="muted" Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <!-- Today across the day -->
+      <Border Classes="group" Padding="16,6" IsVisible="{Binding ShowLines}">
+        <StackPanel>
+          <Grid ColumnDefinitions="90,14,*" Margin="0,8">
+            <TextBlock Classes="muted" Text="CPU" VerticalAlignment="Center" />
+            <local:DayLine x:Name="CpuLine" Grid.Column="2" Height="40" Stroke="{DynamicResource Accent}" Track="{DynamicResource Sep}" />
+          </Grid>
+          <Grid ColumnDefinitions="90,14,*" Margin="0,8">
+            <TextBlock Classes="muted" Text="Memory" VerticalAlignment="Center" />
+            <local:DayLine x:Name="MemLine" Grid.Column="2" Height="40" Stroke="{DynamicResource Accent}" Track="{DynamicResource Sep}" />
+          </Grid>
+          <Grid ColumnDefinitions="90,14,*" Margin="0,8">
+            <TextBlock Classes="muted" Text="GPU" VerticalAlignment="Center" />
+            <local:DayLine x:Name="GpuLine" Grid.Column="2" Height="40" Stroke="{DynamicResource Accent}" Track="{DynamicResource Sep}" />
+          </Grid>
+          <Grid ColumnDefinitions="90,14,*" Margin="0,0,0,8">
+            <Grid Grid.Column="2" ColumnDefinitions="*,*,*,*,Auto">
+              <TextBlock Classes="muted" FontSize="10" Text="00" />
+              <TextBlock Grid.Column="1" Classes="muted" FontSize="10" Text="06" />
+              <TextBlock Grid.Column="2" Classes="muted" FontSize="10" Text="12" />
+              <TextBlock Grid.Column="3" Classes="muted" FontSize="10" Text="18" />
+              <TextBlock Grid.Column="4" Classes="muted" FontSize="10" Text="24" />
+            </Grid>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Each program's share -->
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="Programs" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="SortCpu" Classes="pill" Tag="cpu" Click="OnSort" Content="By CPU" />
+              <Button x:Name="SortMem" Classes="pill" Tag="mem" Click="OnSort" Content="By memory" />
+            </StackPanel>
+          </Border>
+        </Grid>
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <Grid ColumnDefinitions="32,12,*,16,140,16,72,12,72,16,84,12,84" Margin="0,12,0,8">
+              <TextBlock Grid.Column="2" Classes="caption" Text="PROGRAM" />
+              <TextBlock Grid.Column="6" Classes="caption" Text="CPU" HorizontalAlignment="Right" ToolTip.Tip="Average share of the whole CPU" />
+              <TextBlock Grid.Column="8" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Highest CPU in any 30 seconds" />
+              <TextBlock Grid.Column="10" Classes="caption" Text="MEMORY" HorizontalAlignment="Right" ToolTip.Tip="Average memory" />
+              <TextBlock Grid.Column="12" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Most memory at any moment" />
+            </Grid>
+            <Border Height="0.5" Background="{DynamicResource Sep}" />
+            <TextBlock Classes="muted" Margin="0,18" Text="{Binding Empty}" IsVisible="{Binding !HasRows}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:SysRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,140,16,72,12,72,16,84,12,84">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Panel>
+                          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Panel>
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Bar}" Limit="-1"
+                                      Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                                      Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                      <TextBlock Grid.Column="6" Classes="num cpu" Text="{Binding Cpu}" />
+                      <TextBlock Grid.Column="8" Classes="num" Text="{Binding CpuPeak}" />
+                      <TextBlock Grid.Column="10" Classes="num mem" Text="{Binding Mem}" />
+                      <TextBlock Grid.Column="12" Classes="num" Text="{Binding MemPeak}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="Saved every 30 seconds while Sundial runs, for every program at once, in front or not. CPU is a share of the whole processor; averages count the time a program was closed as zero." />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

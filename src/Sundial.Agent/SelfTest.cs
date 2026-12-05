@@ -72,6 +72,11 @@ internal static class SelfTest
                 st.SaveSystem(o0.AddSeconds(30), 0.5, 0.61, 0.1);
                 st.PruneSystem(o0.AddDays(90).AddSeconds(15)); // drops only the first
                 Check(st.SystemCount() == 1, "system samples");
+                st.SaveProgramHour(o0, [("zen.exe", 0.1, 500L << 20), ("tiny.exe", 0, 1L << 20)]);
+                st.SaveProgramHour(o0.AddSeconds(30), [("ZEN.exe", 0.3, 700L << 20)]);
+                st.SaveProgramHour(o0.AddHours(1), [("zen.exe", 0.5, 100L << 20)]);
+                Check(st.ProgramHour(o0, "zen.exe") is var (zc, zm) && Math.Abs(zc - 0.4) < 1e-9 && zm == 700L << 20
+                      && st.ProgramHour(o0, "tiny.exe").Mem == 0 && st.ProgramSamples() == 3, "program hours");
                 Check(byExe.GetValueOrDefault("CLAUDE.exe") == @"C:\x\claude.exe" && !byExe.ContainsKey("explorer.exe") && !byExe.ContainsKey("Update.exe"), "tray apps");
             }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"

@@ -89,6 +89,19 @@ public sealed class Store : IDisposable
                 mem  REAL NOT NULL,
                 gpu  REAL
             );
+            CREATE TABLE IF NOT EXISTS program_hours (
+                hour_ms  INTEGER NOT NULL,
+                name     TEXT NOT NULL COLLATE NOCASE,
+                cpu_sum  REAL NOT NULL,
+                cpu_peak REAL NOT NULL,
+                mem_sum  REAL NOT NULL,
+                mem_peak INTEGER NOT NULL,
+                PRIMARY KEY (hour_ms, name)
+            );
+            CREATE TABLE IF NOT EXISTS program_samples (
+                hour_ms INTEGER PRIMARY KEY,
+                n       INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -97,6 +110,12 @@ public sealed class Store : IDisposable
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         MergeVersions();
+        // Program totals from the first build had no sample counts, so they can't be averaged: start that history over, once.
+        if (Scalar("SELECT COUNT(*) FROM settings WHERE key = 'program_history' AND value = '2'") == 0)
+            Exec("""
+                DELETE FROM program_hours; DELETE FROM program_samples;
+                INSERT OR REPLACE INTO settings (key, value) VALUES ('program_history', '2');
+                """);
     }
 
     // Store apps and self-updating apps live in versioned folders (Claude_18.35363.2.0_x64__..., Discord\app-1.0.9271):
@@ -234,8 +253,42 @@ public sealed class Store : IDisposable
         Exec("INSERT OR REPLACE INTO system (t_ms, cpu, mem, gpu) VALUES ($t, $c, $m, $g)",
             ("$t", Ms(now)), ("$c", cpu), ("$m", mem), ("$g", gpu is { } g ? (object)g : DBNull.Value));
 
-    // shortcut: keeps 90 days of samples (~2,900 rows a day); make it a setting if anyone wants longer.
-    public void PruneSystem(DateTime now) => Exec("DELETE FROM system WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
+    // Each program's CPU and memory, added into hourly totals: an average is the sum over the hour divided by the
+    // samples taken that hour (program_samples), so a program that was closed counts as 0 for those samples.
+    // Tiny programs are skipped to keep it small.
+    public void SaveProgramHour(DateTime now, IEnumerable<(string Name, double Cpu, long Mem)> programs)
+    {
+        long hour = Ms(new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc));
+        using var tx = _db.BeginTransaction();
+        Exec("INSERT INTO program_samples (hour_ms, n) VALUES ($h, 1) ON CONFLICT (hour_ms) DO UPDATE SET n = n + 1", ("$h", hour));
+        foreach (var (name, cpu, mem) in programs)
+        {
+            if (mem < 20L << 20 && cpu < 0.001) continue;
+            Exec("""
+                INSERT INTO program_hours (hour_ms, name, cpu_sum, cpu_peak, mem_sum, mem_peak) VALUES ($h, $n, $c, $c, $m, $m)
+                ON CONFLICT (hour_ms, name) DO UPDATE SET cpu_sum = cpu_sum + $c, cpu_peak = MAX(cpu_peak, $c),
+                    mem_sum = mem_sum + $m, mem_peak = MAX(mem_peak, $m)
+                """, ("$h", hour), ("$n", name), ("$c", cpu), ("$m", mem));
+        }
+        tx.Commit();
+    }
+
+    public long ProgramSamples() => Scalar("SELECT COALESCE(SUM(n), 0) FROM program_samples");
+
+    public (double Cpu, long Mem) ProgramHour(DateTime hourUtc, string name)
+    {
+        using var c = Cmd("SELECT cpu_sum, mem_peak FROM program_hours WHERE hour_ms = $h AND name = $n", [("$h", Ms(hourUtc)), ("$n", name)]);
+        using var r = c.ExecuteReader();
+        return r.Read() ? (r.GetDouble(0), r.GetInt64(1)) : (0, 0);
+    }
+
+    // shortcut: keeps 90 days of history (~2,900 machine samples and ~2,500 program-hours a day); make it a setting if anyone wants longer.
+    public void PruneSystem(DateTime now)
+    {
+        Exec("DELETE FROM system WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
+        Exec("DELETE FROM program_hours WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
+        Exec("DELETE FROM program_samples WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
+    }
 
     public long SystemCount() => Scalar("SELECT COUNT(*) FROM system");
 
