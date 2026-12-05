@@ -71,6 +71,12 @@ internal static class SelfTest
         ok &= Categories.ForApp(@"C:\x\Code.exe", "Visual Studio Code", none) == "Productivity"
               && Categories.ForApp(@"D:\Steam\steamapps\common\Hades\Hades.exe", "Hades", none) == "Games"
               && Categories.ForApp(@"C:\x\Code.exe", "Code", new Dictionary<string, string> { [Categories.AppKey(@"C:\x\Code.exe")] = "Games" }) == "Games";
+        // A custom category can be chosen; once deleted, its apps read "Other" until the next load drops the choice.
+        var study = new Dictionary<string, string> { [Categories.AppKey(@"C:\x\Anki.exe")] = "Study" };
+        Categories.SetCustom([("Study", "#4FA3C7")]);
+        ok &= Categories.ForApp(@"C:\x\Anki.exe", "Anki", study) == "Study" && Categories.All[^1].Name == "Other" && Categories.IsCustom("study");
+        Categories.SetCustom([]);
+        ok &= Categories.ForApp(@"C:\x\Anki.exe", "Anki", study) == "Other";
         var split = Categories.Split(
             [new AppUsage(1, "Zen", null, TimeSpan.FromMinutes(60), null, "Other", true), new AppUsage(2, "Code", null, TimeSpan.FromMinutes(30), null, "Productivity")],
             [new SiteUsage("YouTube", TimeSpan.FromMinutes(40), "Entertainment")]);

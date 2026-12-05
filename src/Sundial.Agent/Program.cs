@@ -39,6 +39,7 @@ internal static unsafe class Program
     static readonly ProcessSampler Sampler = new();
     static ResourceWatch _watch = null!;
     static HashSet<string> _limited = new();
+    static Dictionary<string, int> _categoryLimits = new();
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
     static TimeSpan? _dayAverage;
@@ -79,6 +80,7 @@ internal static unsafe class Program
         _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
         _watch = new ResourceWatch(_store.LoadBaselines());
         _limited = _store.LimitedPaths();
+        _categoryLimits = _store.CategoryLimits();
         ApplySettings();
 
         CreateHiddenWindow();
@@ -219,6 +221,7 @@ internal static unsafe class Program
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp)))
                 Notify(a);
             if (_rules.Count > 0) CheckRules(now, programs);
+            CheckCategoryLimits();
         }
     }
 
@@ -257,6 +260,23 @@ internal static unsafe class Program
         {
             LimitStage[app] = stage;
             Notify(LimitRule.Message(stage, st.Name, used, st.Limit));
+        }
+    }
+
+    // Like app limits, for a whole category: warn 5 minutes before, at the limit, then every 30 minutes over.
+    static void CheckCategoryLimits()
+    {
+        if (_categoryLimits.Count == 0 || _locked) return;
+        Save(); // count the time up to now
+        var today = _store.TodayByCategory();
+        foreach (var (category, minutes) in _categoryLimits)
+        {
+            var used = TimeSpan.FromMinutes(today.GetValueOrDefault(category));
+            var key = "category:" + category;
+            int stage = LimitRule.Stage(used, TimeSpan.FromMinutes(minutes));
+            if (stage <= LimitStage.GetValueOrDefault(key)) continue;
+            LimitStage[key] = stage;
+            Notify(LimitRule.Message(stage, category, used, TimeSpan.FromMinutes(minutes)));
         }
     }
 
@@ -347,6 +367,7 @@ internal static unsafe class Program
         try
         {
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
+            _categoryLimits = _store.CategoryLimits();
             ApplySettings();
             if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
             if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage, _watch.Limits))

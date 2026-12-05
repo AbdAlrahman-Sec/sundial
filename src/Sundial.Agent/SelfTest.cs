@@ -38,10 +38,21 @@ internal static class SelfTest
                 st.SaveSites([new Session("YouTube", At(1), At(2)), new Session("youtube", At(4), At(5))]);
                 Check(st.SiteSessionCount() == 2, "site sessions merge too");
 
+
                 // An app update moves it to a new versioned folder: still one app.
                 st.Save([new Session(@"C:\Apps\Claude_18.1.0.0_x64__abc\claude.exe", At(5), At(6)),
                          new Session(@"C:\Apps\Claude_18.2.0.0_x64__abc\claude.exe", At(7), At(8))]);
                 Check(st.AppCount() == 3, "versions of an app share one entry");
+            }
+            // Category totals for limits: browser time on Netflix counts as Entertainment, the rest stays with the browser.
+            using (var st = new Store(Path.Combine(tmp, "c.db"), p => (p, null)))
+            {
+                var mid = DateTime.Today.ToUniversalTime();
+                st.Save([new Session(@"C:\x\zen.exe", mid.AddMinutes(1), mid.AddMinutes(61)), new Session(@"C:\x\Discord.exe", mid.AddMinutes(61), mid.AddMinutes(71))]);
+                st.SaveSites([new Session("Netflix", mid.AddMinutes(1), mid.AddMinutes(41))]);
+                var cats = st.TodayByCategory();
+                Check(Math.Round(cats.GetValueOrDefault("Entertainment")) == 40 && Math.Round(cats.GetValueOrDefault("Other")) == 20
+                      && Math.Round(cats.GetValueOrDefault("Communication")) == 10, "category totals");
             }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");

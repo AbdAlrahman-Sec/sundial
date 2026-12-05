@@ -255,8 +255,65 @@ public static class Data
             while (r.Read()) d[r.GetString(0)] = r.GetString(1);
         }
         catch (SqliteException) { } // older agent without the table yet
+        LoadCustom(db);
         return d;
     }
+
+    // The user's own categories, so every page that names categories knows them.
+    static void LoadCustom(SqliteConnection db)
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT name, color FROM custom_categories ORDER BY rowid";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add((r.GetString(0), r.GetString(1)));
+        }
+        catch (SqliteException) { return; } // older agent without the table yet
+        Categories.SetCustom(list);
+    }
+
+    public static Dictionary<string, int> CategoryLimits()
+    {
+        var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return d;
+            LoadCustom(db);
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT name, minutes FROM category_limits";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetString(0)] = r.GetInt32(1);
+        }
+        catch (SqliteException) { } // older agent without the table yet
+        return d;
+    }
+
+    const string CategoryTables = """
+        CREATE TABLE IF NOT EXISTS custom_categories (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS category_limits (name TEXT PRIMARY KEY COLLATE NOCASE, minutes INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS categories (key TEXT PRIMARY KEY, category TEXT NOT NULL);
+        """;
+
+    // The agent picks the change up within a minute.
+    public static void SetCategoryLimit(string name, int? minutes) =>
+        Write(CategoryTables + (minutes is null
+            ? "DELETE FROM category_limits WHERE name = $n;"
+            : "INSERT INTO category_limits (name, minutes) VALUES ($n, $m) ON CONFLICT(name) DO UPDATE SET minutes = $m;"),
+            ("$n", name), ("$m", (object?)minutes ?? DBNull.Value));
+
+    public static void AddCategory(string name, string color) =>
+        Write(CategoryTables + "INSERT INTO custom_categories (name, color) VALUES ($n, $c);", ("$n", name), ("$c", color));
+
+    // Its apps and websites go back to their usual category; its limit goes too.
+    public static void DeleteCategory(string name) =>
+        Write(CategoryTables + """
+            DELETE FROM custom_categories WHERE name = $n;
+            DELETE FROM category_limits WHERE name = $n;
+            DELETE FROM categories WHERE category = $n COLLATE NOCASE;
+            """, ("$n", name));
 
     // Back to the default category (or, for a hidden site, shown again).
     public static void ClearCategory(string key) => Write("DELETE FROM categories WHERE key = $k;", ("$k", key));

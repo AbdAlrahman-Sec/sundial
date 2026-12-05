@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
         AlertsPage.Open += Navigate;
         WeekPage.Open += Navigate;
+        CategoriesPage.Open += Navigate;
         Breakdown.SeeSites += () => Navigate("sites");
         LimitButton.Changed += Reload;
 
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
         DayPage.IsVisible = page == "day";
         WeekPage.IsVisible = page == "week";
         AppsPage.IsVisible = page == "apps";
+        CategoriesPage.IsVisible = page == "categories";
         LimitsPage.IsVisible = page == "limits";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
@@ -76,6 +78,7 @@ public partial class MainWindow : Window
             case "day": Load(); break;
             case "week": WeekPage.Load(); break;
             case "apps": AppsPage.Load(); break;
+            case "categories": CategoriesPage.Load(); break;
             case "limits": LimitsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;

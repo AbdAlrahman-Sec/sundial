@@ -68,6 +68,14 @@ public sealed class Store : IDisposable
                 key      TEXT PRIMARY KEY,
                 category TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS custom_categories (
+                name  TEXT PRIMARY KEY COLLATE NOCASE,
+                color TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS category_limits (
+                name    TEXT PRIMARY KEY COLLATE NOCASE,
+                minutes INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -191,6 +199,46 @@ public sealed class Store : IDisposable
         using var r = c.ExecuteReader();
         if (!r.Read()) return null;
         return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(2)), TimeSpan.FromMinutes(r.GetInt64(1)));
+    }
+
+    // Daily limits per category, set on the Categories page. Reloaded once a minute.
+    public Dictionary<string, int> CategoryLimits()
+    {
+        var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        using var c = Cmd("SELECT name, minutes FROM category_limits", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) d[r.GetString(0)] = r.GetInt32(1);
+        return d;
+    }
+
+    // Saved minutes per category today, counted as the dashboard counts them (Sundial itself and hidden sites left out).
+    public Dictionary<string, double> TodayByCategory()
+    {
+        var m = Ms(DateTime.Today.ToUniversalTime());
+        var overrides = new Dictionary<string, string>();
+        using (var c = Cmd("SELECT key, category FROM categories", []))
+        using (var r = c.ExecuteReader())
+            while (r.Read()) overrides[r.GetString(0)] = r.GetString(1);
+
+        var apps = new List<(string, double, bool)>();
+        using (var c = Cmd("""
+            SELECT a.path, a.name, SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s JOIN apps a ON a.id = s.app_id
+            WHERE s.end_ms > $m AND a.path NOT LIKE '%\Sundial.exe' GROUP BY a.id
+            """, [("$m", m)]))
+        using (var r = c.ExecuteReader())
+            while (r.Read())
+                apps.Add((CategoryRules.ForApp(r.GetString(0), r.GetString(1), overrides), r.GetInt64(2) / 60_000.0, Sites.IsBrowser(r.GetString(0))));
+
+        var sites = new List<(string, double)>();
+        using (var c = Cmd("""
+            SELECT t.name, SUM(s.end_ms - MAX(s.start_ms, $m)) FROM site_sessions s JOIN sites t ON t.id = s.site_id
+            WHERE s.end_ms > $m GROUP BY t.id
+            """, [("$m", m)]))
+        using (var r = c.ExecuteReader())
+            while (r.Read())
+                if (CategoryRules.ForSite(r.GetString(0), overrides) is var cat && cat != CategoryRules.Hidden) sites.Add((cat, r.GetInt64(1) / 60_000.0));
+
+        return CategoryRules.Split(apps, sites);
     }
 
     // Average tracked time per day over the 7 days before today (days with no data don't count).

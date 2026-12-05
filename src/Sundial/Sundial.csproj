@@ -22,6 +22,7 @@
   <ItemGroup>
     <AvaloniaResource Include="..\Sundial.Agent\sundial.ico" Link="sundial.ico" />
     <Compile Include="..\Sundial.Agent\Sites.cs" Link="Sites.cs" />
+    <Compile Include="..\Sundial.Agent\CategoryRules.cs" Link="CategoryRules.cs" />
   </ItemGroup>
 
 </Project>

@@ -7,7 +7,7 @@ using Avalonia.Media;
 
 namespace Sundial.App;
 
-// The daily-limit menu for one app: an hourglass on the Day and Apps pages, a labelled pill ("1h a day") on the Limits page.
+// The daily-limit menu for one app (or, with Category set, one category): an hourglass on the Day and Apps pages, a labelled pill ("1h a day") on the Limits page.
 public sealed class LimitButton : Button
 {
     public static readonly StyledProperty<long> AppIdProperty = AvaloniaProperty.Register<LimitButton, long>(nameof(AppId));
@@ -15,6 +15,9 @@ public sealed class LimitButton : Button
 
     public long AppId { get => GetValue(AppIdProperty); set => SetValue(AppIdProperty, value); }
     public int? Minutes { get => GetValue(MinutesProperty); set => SetValue(MinutesProperty, value); }
+
+    public static readonly StyledProperty<string?> CategoryProperty = AvaloniaProperty.Register<LimitButton, string?>(nameof(Category));
+    public string? Category { get => GetValue(CategoryProperty); set => SetValue(CategoryProperty, value); }
 
     bool _labeled;
     public bool Labeled { get => _labeled; set { _labeled = value; Refresh(); } }
@@ -38,7 +41,8 @@ public sealed class LimitButton : Button
     Flyout Editor()
     {
         int pending = 60;
-        long target = 0; // the app when the editor opened: a page reload can hand this button another app meanwhile
+        long target = 0; // the app (or category) when the editor opened: a page reload can hand this button another one meanwhile
+        string? category = null;
         bool sync = false;
         var big = new TextBlock { FontSize = 26, FontWeight = FontWeight.SemiBold };
         var slider = new Slider { Minimum = MinLimit, Maximum = MaxLimit, SmallChange = 5, LargeChange = 30, TickFrequency = 5, IsSnapToTickEnabled = true };
@@ -65,7 +69,11 @@ public sealed class LimitButton : Button
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         void Save(int? minutes)
         {
-            try { Data.SetLimit(target, minutes); }
+            try
+            {
+                if (category != null) Data.SetCategoryLimit(category, minutes);
+                else Data.SetLimit(target, minutes);
+            }
             catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: not saved, the editor stays open
             flyout.Hide();
             Changed?.Invoke();
@@ -105,6 +113,7 @@ public sealed class LimitButton : Button
         flyout.Opening += (_, _) =>
         {
             target = AppId;
+            category = Category;
             Show(Minutes ?? 60);
             remove.IsEnabled = Minutes != null;
         };
