@@ -12,7 +12,7 @@ using Avalonia.Threading;
 namespace Sundial.App;
 
 public sealed record TestApp(int Pid, string Name, string Title, Bitmap? Icon, string Mono, bool Chosen);
-public sealed record TestStat(string Label, string Value);
+public sealed record TestStat(string Label, string Value, string Sub = "");
 public sealed record TestFinding(string Title, string Detail, Geometry Icon, IBrush Color, Thickness Separator);
 public sealed record TestRow(string File, string App, string Verdict, string When, bool Shown);
 public sealed record TestView(bool Picking, List<TestApp> Apps, bool HasApps, bool CanStart, string? Problem,
@@ -94,11 +94,10 @@ public partial class TestPage : UserControl
             left = remaining.ToString(@"m\:ss");
             var s = run?.Samples.LastOrDefault();
             live = [
-                new("Frames per second", s?.Fps is { } f ? $"{f:0}" : run?.FpsError != null ? "Off" : "–"),
-                new("Busiest core", s != null ? Pct(s.Core) : "–"),
-                new("Graphics card", s?.Gpu is { } g ? Pct(g) : "–"),
-                new("Memory", s != null ? $"{s.Mem:0.0} GB" : "–"),
-                new("Temperature", s == null ? "–" : Temps(s.CpuT, s.GpuT)),
+                new("Frame rate", s?.Fps is { } f ? $"{f:0} fps" : run?.FpsError != null ? "Off" : "–", run?.FpsError != null ? "Needs admin" : ""),
+                new("Processor", s != null ? Pct(s.Core) : "–", s == null ? "" : "busiest core" + (s.CpuT is { } ct ? $" · {ct:0}°" : "")),
+                new("Graphics card", s?.Gpu is { } g ? Pct(g) : "–", s?.GpuT is { } gt ? $"busy · {gt:0}°" : "busy"),
+                new("Memory", s != null ? $"{s.AppMem:0.0} GB" : "–", s != null ? $"PC: {s.Mem:0.0} of {s.MemTotal:0} GB" : ""),
             ];
         }
 
@@ -116,13 +115,13 @@ public partial class TestPage : UserControl
             {
                 var gpus = s.Where(x => x.Gpu != null).Select(x => x.Gpu!.Value).ToList();
                 var peak = s.MaxBy(x => x.Mem / x.MemTotal)!;
+                double? cpuT = s.Max(x => x.CpuT), gpuT = s.Max(x => x.GpuT);
                 stats = [
-                    new("Average FPS", shown.Fps is { } f ? $"{f:0}" : "–"),
-                    new("1% low", shown.Low is { } l ? $"{l:0} fps" : "–"),
-                    new("Busiest core", Pct(s.Average(x => x.Core))),
-                    new("Graphics card", gpus.Count > 0 ? Pct(gpus.Average()) : "–"),
-                    new("Memory peak", $"{peak.Mem:0.0} of {peak.MemTotal:0} GB"),
-                    new("Hottest", Temps(s.Max(x => x.CpuT), s.Max(x => x.GpuT))),
+                    new("Frame rate", shown.Fps is { } f ? $"{f:0} fps" : "–",
+                        shown.Low is { } l ? $"on average\n1% low: {l:0} fps" : shown.FpsError != null ? "not counted" : "no frames seen"),
+                    new("Processor", Pct(s.Average(x => x.Core)), "busiest core, on average" + (cpuT is { } c ? $"\npeak {c:0}°" : "")),
+                    new("Graphics card", gpus.Count > 0 ? Pct(gpus.Average()) : "–", "busy, on average" + (gpuT is { } g ? $"\npeak {g:0}°" : "")),
+                    new("Memory", $"{s.Max(x => x.AppMem):0.0} GB", $"used by {shown.App}\nwhole PC: {peak.Mem:0.0} of {peak.MemTotal:0} GB"),
                 ];
             }
             findings = shown.Findings.Select((f, i) => new TestFinding(f.Title, f.Detail, Icon(f.Level), Color(f.Level), new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
@@ -149,14 +148,6 @@ public partial class TestPage : UserControl
     }
 
     static string Pct(double v) => $"{v * 100:0}%";
-
-    static string Temps(double? cpu, double? gpu) => (cpu, gpu) switch
-    {
-        ({ } c, { } g) => $"CPU {c:0}° · GPU {g:0}°",
-        ({ } c, null) => $"CPU {c:0}°",
-        (null, { } g) => $"GPU {g:0}°",
-        _ => "–",
-    };
 
     Geometry Icon(string level) => Geometry.Parse(level switch
     {
