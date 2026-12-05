@@ -1,0 +1,98 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sundial.App.App"
+             RequestedThemeVariant="Default">
+  <Application.Styles>
+    <FluentTheme />
+
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="4,0,4,8" />
+    </Style>
+    <Style Selector="Border.group">
+      <Setter Property="Background" Value="{DynamicResource Group}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GroupEdge}" />
+      <Setter Property="BorderThickness" Value="0.5" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+
+    <!-- Small pill buttons (day arrows, segmented control) -->
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.pill.on /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Raised}" />
+    </Style>
+    <Style Selector="Button.pill:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Faint}" />
+    </Style>
+  </Application.Styles>
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Bg" Color="#F5F5F7" />
+          <SolidColorBrush x:Key="Side" Color="#ECECEE" />
+          <SolidColorBrush x:Key="Group" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="GroupEdge" Color="#14000000" />
+          <SolidColorBrush x:Key="Raised" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Sep" Color="#E3E3E6" />
+          <SolidColorBrush x:Key="Text" Color="#1D1D1F" />
+          <SolidColorBrush x:Key="Muted" Color="#6E6E73" />
+          <SolidColorBrush x:Key="Faint" Color="#AEAEB2" />
+          <SolidColorBrush x:Key="Fill" Color="#EBEBEE" />
+          <SolidColorBrush x:Key="Hover" Color="#E0E0E4" />
+          <SolidColorBrush x:Key="Select" Color="#DCDCE0" />
+          <SolidColorBrush x:Key="Accent" Color="#9A6A0C" />
+          <SolidColorBrush x:Key="Spark" Color="#48484A" />
+          <SolidColorBrush x:Key="Alert" Color="#D1291F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Bg" Color="#1C1C1E" />
+          <SolidColorBrush x:Key="Side" Color="#232325" />
+          <SolidColorBrush x:Key="Group" Color="#2C2C2E" />
+          <SolidColorBrush x:Key="GroupEdge" Color="Transparent" />
+          <SolidColorBrush x:Key="Raised" Color="#636366" />
+          <SolidColorBrush x:Key="Sep" Color="#3A3A3C" />
+          <SolidColorBrush x:Key="Text" Color="#F5F5F7" />
+          <SolidColorBrush x:Key="Muted" Color="#98989D" />
+          <SolidColorBrush x:Key="Faint" Color="#5A5A5E" />
+          <SolidColorBrush x:Key="Fill" Color="#3A3A3C" />
+          <SolidColorBrush x:Key="Hover" Color="#48484A" />
+          <SolidColorBrush x:Key="Select" Color="#3A3A3C" />
+          <SolidColorBrush x:Key="Accent" Color="#DDA63F" />
+          <SolidColorBrush x:Key="Spark" Color="#C7C7CC" />
+          <SolidColorBrush x:Key="Alert" Color="#FF6961" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

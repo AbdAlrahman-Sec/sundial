@@ -1,0 +1,6 @@
+<Project>
+  <!-- Agent and dashboard build into one folder, so the tray can launch Sundial.exe sitting next to it. -->
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\</OutDir>
+  </PropertyGroup>
+</Project>

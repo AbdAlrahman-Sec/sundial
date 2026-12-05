@@ -1,0 +1,270 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Data.Sqlite;
+using static Sundial.Agent.Native;
+
+namespace Sundial.Agent;
+
+// The background agent: a hidden window that receives Windows events, a tray icon, and nothing else.
+// It sleeps between events; a 5-second timer only checks idle time and flushes to disk once a minute.
+internal static unsafe class Program
+{
+    const uint WM_TRAY = WM_APP + 1;
+    const nuint TickTimer = 1;
+    const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
+    static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(5);
+    static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(60);
+
+    static readonly Tracker Tracker = new();
+    static readonly List<Session> Pending = new();
+    static readonly Dictionary<uint, string?> ExeCache = new();
+    static Store _store = null!;
+    static string _dataDir = "";
+    static nint _hwnd, _trayIcon, _hook;
+    static uint _taskbarCreated;
+    static bool _locked;
+    static DateTime _lastFlush;
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (args.Contains("--selftest")) return SelfTest.Run();
+
+        using var single = new Mutex(true, @"Local\Sundial.Agent", out bool first);
+        if (!first) return 0;
+
+        _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
+        var iconDir = Path.Combine(_dataDir, "icons");
+        Directory.CreateDirectory(iconDir);
+        _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
+
+        CreateHiddenWindow();
+        AddTrayIcon();
+        _hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+        WTSRegisterSessionNotification(_hwnd, 0);
+        SetTimer(_hwnd, TickTimer, 5000, 0);
+
+        _lastFlush = DateTime.UtcNow;
+        Tracker.Focus(AppOf(GetForegroundWindow()), _lastFlush);
+
+        MSG msg;
+        while (GetMessageW(&msg, 0, 0, 0) > 0)
+        {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+
+        Flush();
+        UnhookWinEvent(_hook);
+        RemoveTrayIcon();
+        _store.Dispose();
+        return 0;
+    }
+
+    static void CreateHiddenWindow()
+    {
+        var cls = Marshal.StringToHGlobalUni("Sundial.Agent.Window"); // lives for the whole process
+        var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &WndProc, hInstance = GetModuleHandleW(0), lpszClassName = cls };
+        RegisterClassExW(&wc);
+        // A real top-level window (never shown), because message-only windows miss power and taskbar broadcasts.
+        _hwnd = CreateWindowExW(0, cls, cls, WS_POPUP, 0, 0, 0, 0, 0, 0, wc.hInstance, 0);
+        _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+    }
+
+    [UnmanagedCallersOnly]
+    static nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            switch (msg)
+            {
+                case WM_TIMER:
+                    OnTick(now);
+                    return 0;
+                case WM_TRAY:
+                    var ev = (uint)(lParam & 0xFFFF);
+                    if (ev == WM_LBUTTONUP) OpenDashboard();
+                    if (ev == WM_RBUTTONUP) ShowMenu();
+                    return 0;
+                case WM_WTSSESSION_CHANGE:
+                    if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); }
+                    if (wParam == WTS_SESSION_UNLOCK) { _locked = false; Back(now); }
+                    return 0;
+                case WM_POWERBROADCAST:
+                    if (wParam == PBT_APMSUSPEND) { Tracker.GoAway(now, now); Flush(); }
+                    if (wParam == PBT_APMRESUMEAUTOMATIC && !_locked) Back(now);
+                    return 1;
+                case WM_QUERYENDSESSION:
+                    Flush();
+                    return 1;
+                case WM_DESTROY:
+                    PostQuitMessage(0);
+                    return 0;
+            }
+            if (msg == _taskbarCreated && msg != 0) { AddTrayIcon(); return 0; } // Explorer restarted
+        }
+        catch (Exception e) { Log(e); } // exceptions must not cross back into Win32
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    [UnmanagedCallersOnly]
+    static void OnForeground(nint hook, uint ev, nint hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        try { if (!_locked) Tracker.Focus(AppOf(hwnd), DateTime.UtcNow); }
+        catch (Exception e) { Log(e); }
+    }
+
+    static void OnTick(DateTime now)
+    {
+        // shortcut: watching a video without touching input counts as away after 5 min; upgrade by checking fullscreen/audio.
+        var idle = IdleTime();
+        if (!Tracker.Away && idle >= IdleAfter) Tracker.GoAway(now - idle, now);
+        else if (Tracker.Away && !_locked && idle < TimeSpan.FromSeconds(10)) Back(now);
+
+        if (now - _lastFlush >= FlushEvery) Flush();
+    }
+
+    static void Back(DateTime now)
+    {
+        Tracker.ComeBack(now);
+        Tracker.Focus(AppOf(GetForegroundWindow()), now);
+    }
+
+    static void Flush()
+    {
+        var now = DateTime.UtcNow;
+        Pending.AddRange(Tracker.Drain(now));
+        try
+        {
+            _store.Save(Pending);
+            Pending.Clear(); // only dropped once safely written
+        }
+        catch (SqliteException e) { Log(e); }
+        ExeCache.Clear(); // process ids get reused, so don't trust old entries for long
+        _lastFlush = now;
+        UpdateTip();
+    }
+
+    static string? AppOf(nint hwnd)
+    {
+        if (hwnd == 0) return null;
+        uint pid = ProcessIdOf(hwnd);
+        if (pid == (uint)Environment.ProcessId) return Tracker.CurrentApp; // our own menu took focus: not a switch
+        var path = ExePath(pid);
+
+        // Store apps are hosted by ApplicationFrameHost; the real app owns a child window.
+        if (path != null && path.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            _childPid = 0;
+            _hostPid = pid;
+            EnumChildWindows(hwnd, &FindChildApp, 0);
+            if (_childPid != 0) path = ExePath(_childPid) ?? path;
+        }
+        return path;
+    }
+
+    static uint _hostPid, _childPid;
+
+    [UnmanagedCallersOnly]
+    static int FindChildApp(nint child, nint _)
+    {
+        uint pid = ProcessIdOf(child);
+        if (pid == _hostPid) return 1;
+        _childPid = pid;
+        return 0;
+    }
+
+    static string? ExePath(uint pid)
+    {
+        if (!ExeCache.TryGetValue(pid, out var path)) ExeCache[pid] = path = ExePathOf(pid);
+        return path;
+    }
+
+    // ---- Tray ----
+
+    static void AddTrayIcon()
+    {
+        if (_trayIcon == 0)
+        {
+            int size = GetSystemMetrics(SM_CXSMICON);
+            nint icon; uint id;
+            if (PrivateExtractIconsW(Environment.ProcessPath!, 0, size, size, &icon, &id, 1, 0) == 1) _trayIcon = icon;
+        }
+        var d = TrayData(NIF_MESSAGE | NIF_ICON | NIF_TIP);
+        d.uCallbackMessage = WM_TRAY;
+        d.hIcon = _trayIcon;
+        SetTip(ref d, TipText());
+        Shell_NotifyIconW(NIM_ADD, &d);
+    }
+
+    static void UpdateTip()
+    {
+        var d = TrayData(NIF_TIP);
+        SetTip(ref d, TipText());
+        Shell_NotifyIconW(NIM_MODIFY, &d);
+    }
+
+    static void RemoveTrayIcon()
+    {
+        var d = TrayData(0);
+        Shell_NotifyIconW(NIM_DELETE, &d);
+        if (_trayIcon != 0) DestroyIcon(_trayIcon);
+    }
+
+    static NOTIFYICONDATAW TrayData(uint flags) =>
+        new() { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = _hwnd, uID = 1, uFlags = flags };
+
+    static void SetTip(ref NOTIFYICONDATAW d, string text)
+    {
+        fixed (char* tip = d.szTip)
+        {
+            var n = Math.Min(text.Length, 127);
+            text.AsSpan(0, n).CopyTo(new Span<char>(tip, 128));
+            tip[n] = '\0';
+        }
+    }
+
+    static string TipText() => Tracker.Paused ? "Sundial · paused" : $"Sundial · {Format(_store.TrackedToday())} today";
+
+    static void ShowMenu()
+    {
+        Flush(); // so "Today" includes the last minute
+        var menu = CreatePopupMenu();
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, $"Today: {Format(_store.TrackedToday())}");
+        AppendMenuW(menu, MF_SEPARATOR, 0, null);
+        AppendMenuW(menu, MF_STRING, CmdOpen, "Open Sundial");
+        AppendMenuW(menu, MF_STRING, CmdPause, Tracker.Paused ? "Resume tracking" : "Pause tracking");
+        AppendMenuW(menu, MF_STRING, CmdFolder, "Open data folder");
+        AppendMenuW(menu, MF_SEPARATOR, 0, null);
+        AppendMenuW(menu, MF_STRING, CmdQuit, "Quit Sundial");
+
+        POINT p;
+        GetCursorPos(&p);
+        SetForegroundWindow(_hwnd); // required, or the menu won't close when clicking elsewhere
+        var cmd = (nuint)TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, p.X, p.Y, 0, _hwnd, 0);
+        DestroyMenu(menu);
+
+        if (cmd == CmdOpen) OpenDashboard();
+        else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
+        else if (cmd == CmdFolder) Process.Start("explorer.exe", _dataDir)?.Dispose();
+        else if (cmd == CmdQuit) DestroyWindow(_hwnd);
+    }
+
+    // The dashboard is a separate process that only runs while its window is open.
+    static void OpenDashboard()
+    {
+        Flush(); // so it shows the last minute too
+        var exe = Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
+        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose();
+        else Log(new FileNotFoundException("Dashboard not found next to the agent", exe));
+    }
+
+    static string Format(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
+
+    static void Log(Exception e)
+    {
+        try { File.AppendAllText(Path.Combine(_dataDir, "agent.log"), $"{DateTime.Now:u} {e}\n"); }
+        catch (IOException) { }
+    }
+}
