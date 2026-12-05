@@ -52,6 +52,7 @@ internal static unsafe class Program
             Console.WriteLine($"{name} | {(icon == null ? "no icon" : Path.Combine(Path.GetTempPath(), icon))}");
             return 0;
         }
+        if (args.Contains("--describe")) { Console.WriteLine("usage: --describe <exe>"); return 2; } // never start tracking by mistake
 
         bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits
         using var single = new Mutex(true, @"Local\Sundial.Agent", out bool first);
