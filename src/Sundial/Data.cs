@@ -25,12 +25,13 @@ public static class Data
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path = $self
             FROM sessions s JOIN apps a ON a.id = s.app_id LEFT JOIN limits l ON l.app_id = a.id
             WHERE s.end_ms > $from AND s.start_ms < $to
             """;
         cmd.Parameters.AddWithValue("$from", Ms(dayStart.AddDays(-7)));
         cmd.Parameters.AddWithValue("$to", Ms(dayStart.AddDays(1)));
+        cmd.Parameters.AddWithValue("$self", Environment.ProcessPath ?? "");
 
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -39,7 +40,8 @@ public static class Data
             var end = Local(r.GetInt64(1));
 
             var inDay = AddToHours(start, end, dayStart, hours);
-            if (inDay > 0)
+            // Time spent in Sundial itself still counts as screen time, but it never shows up in the app lists.
+            if (inDay > 0 && !r.GetBoolean(6))
             {
                 var id = r.GetInt64(2);
                 var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0, r.IsDBNull(5) ? null : r.GetInt32(5)));
