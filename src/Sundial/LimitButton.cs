@@ -22,33 +22,93 @@ public sealed class LimitButton : Button
     // Raised after a limit is saved, so open pages can reload.
     public static event Action? Changed;
 
-    static readonly (int Minutes, string Label)[] Choices =
-        [(15, "15 minutes"), (30, "30 minutes"), (45, "45 minutes"), (60, "1 hour"), (90, "1 hour 30 minutes"),
-         (120, "2 hours"), (180, "3 hours"), (240, "4 hours"), (360, "6 hours")];
+    const int MinLimit = 5, MaxLimit = 12 * 60;
+    static readonly int[] Quick = [15, 30, 60, 120, 240];
 
     protected override Type StyleKeyOverride => typeof(Button);
 
     public LimitButton()
     {
         AutomationProperties.SetName(this, "Daily limit");
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        menu.Items.Add(Item("No limit", null));
-        menu.Items.Add(new Separator());
-        foreach (var (m, label) in Choices) menu.Items.Add(Item(label, m));
-        Flyout = menu;
+        Flyout = Editor();
         Refresh();
     }
 
-    MenuItem Item(string label, int? minutes)
+    // A small editor: the time in large type, a slider, exact hours/minutes boxes, quick picks, then Set or Remove.
+    Flyout Editor()
     {
-        var item = new MenuItem { Header = label };
-        item.Click += (_, _) =>
+        int pending = 60;
+        long target = 0; // the app when the editor opened: a page reload can hand this button another app meanwhile
+        bool sync = false;
+        var big = new TextBlock { FontSize = 26, FontWeight = FontWeight.SemiBold };
+        var slider = new Slider { Minimum = MinLimit, Maximum = MaxLimit, SmallChange = 5, LargeChange = 30, TickFrequency = 5, IsSnapToTickEnabled = true };
+        var hours = new NumericUpDown { Minimum = 0, Maximum = MaxLimit / 60, Increment = 1, FormatString = "0", Width = 118 };
+        var mins = new NumericUpDown { Minimum = 0, Maximum = 59, Increment = 5, FormatString = "0", Width = 118 };
+        AutomationProperties.SetName(slider, "Limit time");
+        AutomationProperties.SetName(hours, "Hours");
+        AutomationProperties.SetName(mins, "Minutes");
+
+        void Show(int m)
         {
-            try { Data.SetLimit(AppId, minutes); }
-            catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: not saved, nothing changes
+            pending = Math.Clamp(m, MinLimit, MaxLimit);
+            sync = true;
+            slider.Value = pending;
+            hours.Value = pending / 60;
+            mins.Value = pending % 60;
+            big.Text = Ui.Short(pending) + " a day";
+            sync = false;
+        }
+        slider.ValueChanged += (_, e) => { if (!sync) Show((int)Math.Round(e.NewValue)); };
+        hours.ValueChanged += (_, _) => { if (!sync) Show((int)(hours.Value ?? 0) * 60 + (int)(mins.Value ?? 0)); };
+        mins.ValueChanged += (_, _) => { if (!sync) Show((int)(hours.Value ?? 0) * 60 + (int)(mins.Value ?? 0)); };
+
+        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        void Save(int? minutes)
+        {
+            try { Data.SetLimit(target, minutes); }
+            catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: not saved, the editor stays open
+            flyout.Hide();
             Changed?.Invoke();
+        }
+
+        var quick = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var q in Quick)
+        {
+            var b = new Button { Classes = { "pill" }, Content = Ui.Short(q), Padding = new Thickness(10, 0) };
+            b.Click += (_, _) => Show(q);
+            quick.Children.Add(b);
+        }
+
+        var remove = new Button { Classes = { "flat" }, Content = "Remove limit", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var set = new Button { Classes = { "primary" }, Content = "Set limit" };
+        remove.Click += (_, _) => Save(null);
+        set.Click += (_, _) => Save(pending);
+        var buttons = new Grid { ColumnDefinitions = new("*,8,*"), Margin = new Thickness(0, 6, 0, 0) };
+        Grid.SetColumn(set, 2);
+        buttons.Children.AddRange([remove, set]);
+
+        Control Labeled(string label, Control box) => new StackPanel
+        {
+            Spacing = 4, Children = { new TextBlock { Text = label, Classes = { "caption" } }, box },
         };
-        return item;
+        var boxes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Labeled("HOURS", hours), Labeled("MINUTES", mins) } };
+
+        var chips = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Left, Child = quick };
+        chips.Bind(Border.BackgroundProperty, chips.GetResourceObservable("Fill"));
+        var panel = new StackPanel
+        {
+            Width = 244, Spacing = 10,
+            Children = { new TextBlock { Text = "DAILY LIMIT", Classes = { "caption" } }, big, slider, boxes, chips, buttons },
+        };
+        panel.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Save(pending); };
+        flyout.Content = panel;
+        flyout.Opening += (_, _) =>
+        {
+            target = AppId;
+            Show(Minutes ?? 60);
+            remove.IsEnabled = Minutes != null;
+        };
+        return flyout;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
