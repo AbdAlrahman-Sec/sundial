@@ -124,6 +124,12 @@ public sealed class Store : IDisposable
                 apps     TEXT NOT NULL DEFAULT '',
                 blocked  INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS goals (
+                id      INTEGER PRIMARY KEY,
+                kind    TEXT NOT NULL,             -- "category" or "focus"
+                target  TEXT NOT NULL DEFAULT '',  -- the category's name
+                minutes INTEGER NOT NULL
+            );
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         try { Exec("ALTER TABLE limits ADD COLUMN block INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // 1 = block the app once its time is up
@@ -454,6 +460,26 @@ public sealed class Store : IDisposable
     public long StartFocus(DateTime startUtc, TimeSpan plan, IEnumerable<long> appIds) =>
         Scalar("INSERT INTO focus_sessions (start_ms, plan_ms, apps) VALUES ($s, $p, $a) RETURNING id",
             ("$s", Ms(startUtc)), ("$p", (long)plan.TotalMilliseconds), ("$a", string.Join(',', appIds)));
+
+    // Daily goals, set on the Goals page. Reloaded once a minute.
+    public List<(long Id, string Kind, string Target, int Minutes)> Goals()
+    {
+        var list = new List<(long, string, string, int)>();
+        using var c = Cmd("SELECT id, kind, target, minutes FROM goals", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) list.Add((r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3)));
+        return list;
+    }
+
+    // Minutes in focus sessions started today, as far as each has run (not past its planned end).
+    public double FocusMinutesToday()
+    {
+        long now = Ms(DateTime.UtcNow);
+        return Scalar("""
+            SELECT COALESCE(SUM(MIN(COALESCE(end_ms, $now), start_ms + plan_ms, $now) - start_ms), 0)
+            FROM focus_sessions WHERE start_ms >= $m
+            """, ("$now", now), ("$m", Ms(DateTime.Today.ToUniversalTime()))) / 60_000.0;
+    }
 
     public void FocusBlocked(long id) => Exec("UPDATE focus_sessions SET blocked = blocked + 1 WHERE id = $id", ("$id", id));
     public void EndFocus(long id, DateTime endUtc) => Exec("UPDATE focus_sessions SET end_ms = $e WHERE id = $id", ("$e", Ms(endUtc)), ("$id", id));

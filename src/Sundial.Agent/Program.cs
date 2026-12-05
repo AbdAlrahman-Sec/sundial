@@ -44,6 +44,7 @@ internal static unsafe class Program
     static readonly Temps Temps = new();
     static readonly TempWatch _hot = new();
     static Dictionary<string, int> _categoryLimits = new();
+    static List<(long Id, string Kind, string Target, int Minutes)> _goals = [];
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
     static TimeSpan? _dayAverage;
@@ -105,6 +106,7 @@ internal static unsafe class Program
         _watch = new ResourceWatch(_store.LoadBaselines());
         _limited = _store.LimitedPaths();
         _categoryLimits = _store.CategoryLimits();
+        _goals = _store.Goals();
         ApplySettings();
 
         CreateHiddenWindow();
@@ -257,6 +259,7 @@ internal static unsafe class Program
                 Notify(a);
             if (_rules.Count > 0) CheckRules(now, programs);
             CheckCategoryLimits();
+            CheckGoals();
             if (!Tracker.Paused && !_locked)
                 try { _store.SaveOpen(OpenApps(programs.Select(p => p.Name)), now, TimeSpan.FromSeconds(75)); }
                 catch (SqliteException e) { Log(e); }
@@ -412,6 +415,29 @@ internal static unsafe class Program
         }
     }
 
+    // Once a day per goal, when it's reached (kept with the limit stages, so a restart doesn't repeat it).
+    static void CheckGoals()
+    {
+        if (_goals.Count == 0 || _locked) return;
+        try
+        {
+            Dictionary<string, double>? byCategory = null;
+            double? focus = null;
+            foreach (var (id, kind, target, minutes) in _goals)
+            {
+                var key = "goal:" + id;
+                if (LimitStage.GetValueOrDefault(key) > 0) continue;
+                double done = kind == "focus" ? focus ??= _store.FocusMinutesToday()
+                    : (byCategory ??= _store.TodayByCategory()).GetValueOrDefault(target);
+                if (!GoalRule.Reached(done, minutes)) continue;
+                LimitStage[key] = 1;
+                SaveStages();
+                Notify(GoalRule.Message(kind, target, minutes));
+            }
+        }
+        catch (SqliteException e) { Log(e); }
+    }
+
     static bool Notify(Alert a, bool save = true, bool toast = true)
     {
         if (save && _settings.GetValueOrDefault("alert." + a.Kind) == "0") return false; // turned off in Settings
@@ -501,6 +527,7 @@ internal static unsafe class Program
         {
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
             _categoryLimits = _store.CategoryLimits();
+            _goals = _store.Goals();
             _appsByExe = _store.AppsByExe();
             _trayExes = TrayExes();
             ApplySettings();

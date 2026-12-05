@@ -9,6 +9,7 @@ namespace Sundial.App;
 
 public sealed record HourBar(double Height, string Tip, bool Dim = false);
 public sealed record LegendItem(string Name, IBrush Color, string Time);
+public sealed record DayGoal(string Name, IBrush Color, double Used, string Detail);
 public sealed record AppRow(long Id, string Name, string Detail, bool IsOver, string Time, Bitmap? Icon, string Mono,
     double Used, double Limit, int? LimitMinutes, Thickness Separator);
 public sealed record AlertRow(string Title, string Detail, string Time, Geometry Icon, bool IsWarning, Thickness Separator);
@@ -75,6 +76,7 @@ public partial class MainWindow : Window
         BlocksPage.IsVisible = page == "blocks";
         FocusPage.IsVisible = page == "focus";
         TestPage.IsVisible = page == "test";
+        GoalsPage.IsVisible = page == "goals";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
         Reload();
@@ -95,6 +97,7 @@ public partial class MainWindow : Window
             case "blocks": BlocksPage.Load(); break;
             case "focus": FocusPage.Load(); break;
             case "test": TestPage.Load(); break;
+            case "goals": GoalsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;
         }
@@ -164,7 +167,23 @@ public partial class MainWindow : Window
             alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
         DayBreakdown.Show(d.Apps, d.Sites ?? []);
         ShowTimeline(d.Timeline ?? []);
+        ShowGoals(d);
         ShowSystem(today);
+    }
+
+    // Each goal's progress on the day shown.
+    void ShowGoals(DayData d)
+    {
+        var goals = Data.Goals();
+        GoalsCard.IsVisible = goals.Count > 0;
+        if (goals.Count == 0) return;
+        var focus = Data.FocusHistory(500).Where(s => s.Start.Date == _day).Sum(s => s.Length.TotalMinutes);
+        DayGoals.ItemsSource = goals.Select(g =>
+        {
+            var done = Data.GoalDone(g, d, focus);
+            return new DayGoal(g.Name, g.Kind == "focus" ? Brush("Accent") ?? Brushes.Gray : Categories.ColorOf(g.Target), Math.Clamp(done / g.Minutes, 0, 1),
+                done >= g.Minutes ? $"Reached · {Ui.Format(TimeSpan.FromMinutes(done))}" : $"{Ui.Format(TimeSpan.FromMinutes(done))} of {Ui.Short(g.Minutes)}");
+        }).ToList();
     }
 
     string _timelineSpan = "";

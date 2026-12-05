@@ -362,3 +362,12 @@ public static class BenchRule
         return (verdict, f);
     }
 }
+
+// Daily goals: the positive side of limits ("at least 3h of Productivity a day").
+public static class GoalRule
+{
+    public static bool Reached(double done, int minutes) => minutes > 0 && done >= minutes;
+
+    public static Alert Message(string kind, string target, int minutes) =>
+        new("goal", $"Goal reached: {LimitRule.Fmt(TimeSpan.FromMinutes(minutes))} of {(kind == "focus" ? "focus" : target)}", "That's today's goal done.");
+}

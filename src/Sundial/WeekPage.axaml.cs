@@ -118,6 +118,15 @@ public partial class WeekPage : UserControl
                 $"{focus.SwitchesPerHour:0} an hour"));
         if (focus.BestHour is { } h)
             focusRows.Add(("Calmest hour", "When you switch apps the least", $"{h:00}:00 – {(h + 1) % 24:00}:00"));
+        // Goals: on how many of the week's days each was reached.
+        var goals = Data.Goals();
+        if (goals.Count > 0)
+        {
+            var history = Data.GoalHistory(goals, _start, daysSoFar);
+            foreach (var g in goals)
+                focusRows.Add(($"{g.Name} goal", $"At least {Ui.Short(g.Minutes)} a day",
+                    $"{history[g.Id].Count(m => m >= g.Minutes)} of {daysSoFar} days"));
+        }
         var focusList = focusRows.Select((f, i) => new ReviewRow(f.Item1, f.Item2, f.Item3, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         var end = _start.AddDays(6);

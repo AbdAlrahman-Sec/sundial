@@ -25,6 +25,11 @@ public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage
 public sealed record Stretch(DateTime Start, DateTime End, string App, string Category);
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
+public sealed record Goal(long Id, string Kind, string Target, int Minutes) // Kind: "category" (Target: its name) or "focus"
+{
+    public string Name => Kind == "focus" ? "Focus" : Target;
+}
+
 public sealed record FocusSession(DateTime Start, TimeSpan Planned, TimeSpan Length, int Blocked, bool Running, List<long> Apps);
 
 public static class Data
@@ -571,6 +576,55 @@ public static class Data
         }
         catch (SqliteException) { } // the agent hasn't made the table yet
         return list;
+    }
+
+    // Daily goals ("at least 3h of Productivity"). The agent notifies when one is reached.
+    const string GoalsTable = """
+        CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', minutes INTEGER NOT NULL);
+        """;
+
+    public static List<Goal> Goals()
+    {
+        var list = new List<Goal>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return list;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT id, kind, target, minutes FROM goals ORDER BY id";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(new Goal(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3)));
+        }
+        catch (SqliteException) { } // the agent hasn't made the table yet
+        return list;
+    }
+
+    public static void AddGoal(string kind, string target, int minutes) =>
+        Write(GoalsTable + "INSERT INTO goals (kind, target, minutes) VALUES ($k, $t, $m);", ("$k", kind), ("$t", target), ("$m", minutes));
+    public static void SetGoal(long id, int minutes) => Write("UPDATE goals SET minutes = $m WHERE id = $id;", ("$m", minutes), ("$id", id));
+    public static void DeleteGoal(long id) => Write("DELETE FROM goals WHERE id = $id;", ("$id", id));
+
+    // Minutes toward a goal on one day: a category's time split as on the Day page (browser time on a site counts for the site's category),
+    // or focus-session time.
+    public static double GoalDone(Goal g, DayData d, double focusMinutes) => g.Kind == "focus" ? focusMinutes
+        : CategoryRules.Split(d.Apps.Select(a => (a.Category, a.Time.TotalMinutes, a.IsBrowser)), (d.Sites ?? []).Select(s => (s.Category, s.Time.TotalMinutes)))
+            .GetValueOrDefault(g.Target);
+
+    // Each goal's minutes on each of `days` days from `from` (oldest first).
+    public static Dictionary<long, double[]> GoalHistory(List<Goal> goals, DateTime from, int days)
+    {
+        var result = goals.ToDictionary(g => g.Id, _ => new double[days]);
+        if (goals.Count == 0) return result;
+        var focus = FocusHistory(500);
+        for (int i = 0; i < days; i++)
+        {
+            var day = from.Date.AddDays(i);
+            if (day > DateTime.Today) break;
+            var d = Load(day);
+            var f = focus.Where(s => s.Start.Date == day).Sum(s => s.Length.TotalMinutes);
+            foreach (var g in goals) result[g.Id][i] = GoalDone(g, d, f);
+        }
+        return result;
     }
 
     public static void Unblock(long appId, DateTime? untilUtc) =>

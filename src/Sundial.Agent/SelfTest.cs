@@ -45,13 +45,13 @@ internal static class SelfTest
                 Check(st.AppCount() == 3, "versions of an app share one entry");
 
                 // Focus: only the chosen apps are blocked, and the session is gone once ended.
-                var f0 = DateTime.UtcNow;
+                var f0 = DateTime.UtcNow.AddMinutes(-10); // shortcut: assumes the test doesn't run in the first 10 minutes after midnight
                 var fid = st.StartFocus(f0, TimeSpan.FromMinutes(25), [1]); // app "a"
                 st.FocusBlocked(fid);
                 Check(st.ActiveFocus("a") is { BlocksName: "a", Blocked: 1 } fa && fa.PlanEnd - fa.Start == TimeSpan.FromMinutes(25)
                       && st.ActiveFocus("b") is { BlocksName: null } && st.ActiveFocus(null) != null, "focus blocks its apps only");
                 st.EndFocus(fid, f0.AddMinutes(3));
-                Check(st.ActiveFocus("a") == null, "focus ends");
+                Check(st.ActiveFocus("a") == null && Math.Abs(st.FocusMinutesToday() - 3) < 0.01, "focus ends, and counts toward a focus goal");
                 Check(FocusRule.Done(TimeSpan.FromMinutes(25), 1).Detail == "25m focused. Sundial kept 1 distraction away.", "focus summary");
             }
             // Category totals for limits: browser time on Netflix counts as Entertainment, the rest stays with the browser.
@@ -160,6 +160,10 @@ internal static class SelfTest
             var stamps = Enumerable.Range(0, 601).Select(i => i * 166_667L).ToList(); // 60 fps for 10 s
             stamps.Add(stamps[^1] + 1_000_000); // one 100 ms hitch
             Check(BenchRule.Fps(stamps) is ({ } fp, { } onePct) && Math.Abs(fp - 59.4) < 0.5 && Math.Abs(onePct - 60) < 1 && BenchRule.Fps([1, 2]) == (null, null), "fps from frame times");
+
+            Check(GoalRule.Reached(180, 180) && !GoalRule.Reached(179.5, 180) && !GoalRule.Reached(10, 0)
+                  && GoalRule.Message("category", "Productivity", 180).Title == "Goal reached: 3h 00m of Productivity"
+                  && GoalRule.Message("focus", "", 60).Title == "Goal reached: 1h 00m of focus", "goals");
 
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
