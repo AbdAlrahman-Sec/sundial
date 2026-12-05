@@ -146,6 +146,21 @@ internal static class SelfTest
                   && grace.Step("zen", true, g0.AddMinutes(2)) == (false, true)                     // warned, then blocked after 2 minutes
                   && grace.Step("zen", false, g0.AddMinutes(3)) == (false, false)                   // unblocked for a while
                   && grace.Step("zen", true, g0.AddMinutes(20)) == (true, false), "block grace");  // a fresh warning when it applies again
+            // Test tab: what held a program back, from its samples.
+            BenchSample S(double t, double core, double? gpu, double mem = 12, double? cpuT = 70) =>
+                new(t, core * 0.5, core, 1.0, core * 0.3, gpu, gpu, mem, 32, 4, cpuT, 70, 60);
+            var gpuBound = Enumerable.Range(1, 60).Select(t => S(t, 0.5, 0.97)).ToList();
+            var cpuBound = Enumerable.Range(1, 60).Select(t => S(t, 0.95, 0.6, mem: 30.5)).ToList();
+            var (v1, f1) = BenchRule.Analyze(gpuBound, 72, 60);
+            var (v2, f2) = BenchRule.Analyze(cpuBound, null, null);
+            Check(v1 == "72 fps on average, limited by the graphics card" && f1[0].Level == "limit" && f1.Any(x => x.Title == "Enough memory")
+                  && f1.Any(x => x.Title == "Temperatures were fine") && v2 == "Limited by the processor" && f2.Any(x => x.Title == "Memory is nearly full"), "bench analysis");
+            var warm = Enumerable.Range(1, 60).Select(t => S(t, 0.5, 0.5, cpuT: 95)).ToList();
+            Check(BenchRule.Analyze(warm, 120, 40).Findings.Select(x => x.Title).SequenceEqual(["Nothing was maxed out", "Enough memory", "The processor ran hot", "It stutters"]), "bench heat and stutter");
+            var stamps = Enumerable.Range(0, 601).Select(i => i * 166_667L).ToList(); // 60 fps for 10 s
+            stamps.Add(stamps[^1] + 1_000_000); // one 100 ms hitch
+            Check(BenchRule.Fps(stamps) is ({ } fp, { } onePct) && Math.Abs(fp - 59.4) < 0.5 && Math.Abs(onePct - 60) < 1 && BenchRule.Fps([1, 2]) == (null, null), "fps from frame times");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

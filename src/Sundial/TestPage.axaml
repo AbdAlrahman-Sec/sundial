@@ -1,0 +1,185 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.TestPage"
+             x:DataType="local:TestView">
+  <UserControl.Styles>
+    <Style Selector="Button.choice">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="8,8" />
+      <Setter Property="Margin" Value="-8,0" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.choice:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+    </Style>
+    <Style Selector="Button.choice.chosen /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Fill}" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="28">
+
+      <StackPanel>
+        <TextBlock Text="How a game or app runs on this PC" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Test" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- Pick an open app and start. -->
+      <StackPanel IsVisible="{Binding Picking}">
+        <TextBlock Classes="h2" Text="Test a game or app" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="Open it, pick it here and start, then use it as you normally would. Sundial watches the processor, graphics card, memory, temperatures and frame rate, then tells you what held it back." />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto,12,Auto" Margin="0,12">
+              <TextBlock Text="Length" FontWeight="Medium" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
+                <StackPanel x:Name="Lengths" Orientation="Horizontal">
+                  <Button Classes="pill" Tag="1" Content="1 min" Click="OnLength" />
+                  <Button Classes="pill" Tag="3" Content="3 min" Click="OnLength" />
+                  <Button Classes="pill" Tag="5" Content="5 min" Click="OnLength" />
+                </StackPanel>
+              </Border>
+              <Button Grid.Column="3" Classes="primary" Content="Start test" Padding="20,0" Click="OnStart" IsEnabled="{Binding CanStart}" />
+            </Grid>
+            <Border Height="0.5" Background="{DynamicResource Sep}" />
+            <TextBlock Classes="muted" FontSize="13" Margin="0,16" IsVisible="{Binding !HasApps}" TextWrapping="Wrap"
+                       Text="No open apps with a window. Open the game or app you want to test." />
+            <ItemsControl ItemsSource="{Binding Apps}" Margin="0,6">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:TestApp">
+                  <Button Classes="choice" Classes.chosen="{Binding Chosen}" Click="OnPick"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Test {0}'}">
+                    <Grid ColumnDefinitions="32,12,*,12,Auto">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Panel>
+                          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Panel>
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Path Grid.Column="4" Data="M3.5,8.5 L6.5,11.5 L12.5,4.5" Stroke="{DynamicResource Accent}" StrokeThickness="1.8"
+                            StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" IsVisible="{Binding Chosen}" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="muted" FontSize="12" Margin="4,10,4,0" TextWrapping="Wrap"
+                   Text="When the test starts, Windows asks for admin permission so Sundial can count frames. Say no and the test still runs, without FPS." />
+        <TextBlock Classes="muted over" FontSize="12" Margin="4,6,4,0" TextWrapping="Wrap" Text="{Binding Problem}"
+                   IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+
+      <!-- Running: time left and the live numbers. -->
+      <Border Classes="group" Padding="24,20" IsVisible="{Binding Running}">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,16,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="caption" Text="{Binding RunTitle}" />
+              <TextBlock Text="{Binding Left}" FontSize="44" FontWeight="Bold" LetterSpacing="-1" FontFeatures="tnum" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="Switch to it and use it as you normally would. The first 10 seconds are left out while you do." />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="flat" Content="Stop test" Padding="14,0" VerticalAlignment="Center" Click="OnStop" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Live}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TestStat">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="muted" Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" FontFeatures="tnum" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- A finished test. -->
+      <StackPanel IsVisible="{Binding HasResult}" Spacing="12">
+        <Border Classes="group" Padding="24,20">
+          <StackPanel Spacing="16">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="caption" Text="{Binding ResultTitle}" />
+                <TextBlock Text="{Binding Verdict}" FontSize="24" FontWeight="Bold" LetterSpacing="-0.4" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" Text="{Binding FpsNote}" TextWrapping="Wrap"
+                           IsVisible="{Binding FpsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="flat" Content="New test" Padding="14,0" VerticalAlignment="Top" Click="OnNew" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Stats}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:TestStat">
+                  <StackPanel Spacing="1" Margin="0,0,12,0">
+                    <TextBlock Classes="muted" Text="{Binding Label}" />
+                    <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding Findings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TestFinding">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                  <Grid ColumnDefinitions="20,12,*">
+                    <Path Data="{Binding Icon}" Stroke="{Binding Color}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                          Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <StackPanel Grid.Column="2" Spacing="2">
+                      <TextBlock Text="{Binding Title}" FontWeight="Medium" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+
+      <!-- Earlier tests. -->
+      <StackPanel IsVisible="{Binding HasHistory}">
+        <TextBlock Classes="h2" Text="Past tests" />
+        <Border Classes="group" Padding="16,6">
+          <ItemsControl ItemsSource="{Binding History}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TestRow">
+                <Button Classes="choice" Classes.chosen="{Binding Shown}" Click="OnOpen"
+                        AutomationProperties.Name="{Binding App, StringFormat='Open the test of {0}'}">
+                  <Grid ColumnDefinitions="*,16,Auto">
+                    <StackPanel>
+                      <TextBlock Text="{Binding App}" FontWeight="Medium" />
+                      <TextBlock Classes="muted" Text="{Binding Verdict}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding When}" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

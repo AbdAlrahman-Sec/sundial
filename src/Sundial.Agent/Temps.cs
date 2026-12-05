@@ -13,7 +13,7 @@ public sealed unsafe partial class Temps : IDisposable
     readonly List<(int Index, string Name)> _drives = [];
     volatile List<(string, string, double)> _cpus = [];
 
-    public Temps(bool watchCpu = true)
+    public Temps(bool watchCpu = true, int cpuEveryMs = 15_000)
     {
         try { OpenGpus(); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
         for (int i = 0; i < 16; i++)
@@ -26,7 +26,7 @@ public sealed unsafe partial class Temps : IDisposable
                 while (true)
                 {
                     try { _cpus = CpuFromLibreHardwareMonitor() is { Count: > 0 } wmi ? wmi : CpuFromWebServer(); } catch (Exception) { _cpus = []; }
-                    Thread.Sleep(15_000);
+                    Thread.Sleep(cpuEveryMs);
                 }
             }) { IsBackground = true, Name = "cpu temperature" }.Start();
     }

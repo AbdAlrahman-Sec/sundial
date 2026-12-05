@@ -90,6 +90,8 @@ internal static unsafe class Program
                 Console.WriteLine(path);
             return 0;
         }
+        if (args is ["--bench", var bPid, var bSeconds, var bFile, .. var bName] && int.TryParse(bPid, out var benchPid) && int.TryParse(bSeconds, out var benchSeconds))
+            return Bench.Run(benchPid, Math.Clamp(benchSeconds, 5, 3600), bFile, bName is [var n] ? n : null); // the Test tab
         if (args.Contains("--describe")) { Console.WriteLine("usage: --describe <exe>"); return 2; } // never start tracking by mistake
 
         bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits

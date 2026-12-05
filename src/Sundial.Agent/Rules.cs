@@ -283,3 +283,82 @@ public sealed class RuleWatch
         return now - since >= Sustain;
     }
 }
+
+public sealed record BenchFinding(string Level, string Title, string Detail); // Level: "limit", "warn", "note" or "ok"
+
+// What a Test-tab run means: which part held the program back, whether memory or heat got in the way, and how smooth it was.
+public static class BenchRule
+{
+    // Average FPS and the "1% low" (the FPS of the slowest 1% of frames) from frame timestamps in 100 ns units.
+    public static (double? Fps, double? Low) Fps(List<long> stamps)
+    {
+        if (stamps.Count < 10) return (null, null);
+        stamps.Sort();
+        var gaps = new List<double>(stamps.Count - 1);
+        for (int i = 1; i < stamps.Count; i++) gaps.Add((stamps[i] - stamps[i - 1]) / 1e7);
+        double span = (stamps[^1] - stamps[0]) / 1e7;
+        if (span <= 0) return (null, null);
+        gaps.Sort();
+        double slow = gaps[Math.Min(gaps.Count - 1, (int)Math.Floor(gaps.Count * 0.99))];
+        return (gaps.Count / span, slow > 0 ? 1 / slow : null);
+    }
+
+    public static (string Verdict, List<BenchFinding> Findings) Analyze(IReadOnlyList<BenchSample> all, double? fps, double? low)
+    {
+        var f = new List<BenchFinding>();
+        if (all.Count < 5) return ("The test was too short to tell", f);
+        var s = all.Count > 30 ? all.Where(x => x.T > 10).ToList() : all.ToList(); // the first seconds are loading
+        static string P(double v) => $"{v * 100:0}%";
+
+        double core = s.Average(x => x.CpuCore), cpu = s.Average(x => x.Cpu);
+        var gpus = s.Where(x => x.Gpu != null).Select(x => x.Gpu!.Value).ToList();
+        double? gpu = gpus.Count > 0 ? gpus.Average() : null;
+        string? limit = null;
+        if (gpu >= 0.9)
+        {
+            limit = "the graphics card";
+            f.Add(new("limit", "The graphics card is the limit",
+                $"It was {P(gpu.Value)} busy on average. Lowering the resolution or graphics quality gives the most FPS; a faster graphics card would help most."));
+        }
+        else if (core >= 0.9 || cpu >= 0.85)
+        {
+            limit = "the processor";
+            f.Add(new("limit", "The processor is the limit",
+                (gpu != null ? $"Its busiest core averaged {P(core)} while the graphics card was only {P(gpu.Value)} busy. " : $"Its busiest core averaged {P(core)}. ")
+                + "Lower settings that load the processor, like view distance, crowds or physics, and close apps running in the background."));
+        }
+        else f.Add(new("ok", "Nothing was maxed out", fps != null
+            ? "The processor and graphics card had room to spare, so the frame rate is probably capped by V-Sync or a frame limit."
+            : "The processor and graphics card had room to spare."));
+
+        var peak = s.MaxBy(x => x.MemUsed / x.MemTotal);
+        double share = peak.MemUsed / peak.MemTotal, app = s.Max(x => x.AppMem);
+        var mem = $"It peaked at {peak.MemUsed:0.0} of {peak.MemTotal:0} GB; the app itself used {app:0.0} GB.";
+        if (share >= 0.9) f.Add(new("warn", "Memory is nearly full", mem + " Windows moves data to the disk when memory runs out, which causes stutters. Closing other apps helps."));
+        else if (share >= 0.8) f.Add(new("note", "Memory is getting tight", mem));
+        else f.Add(new("ok", "Enough memory", mem));
+
+        // Slowing down: the processor's speed in the last third of the test against the first third, under load.
+        var perfs = s.Where(x => x.CpuPerf != null && x.Cpu > 0.3).Select(x => x.CpuPerf!.Value).ToList();
+        double drop = perfs.Count >= 9 ? 1 - perfs.TakeLast(perfs.Count / 3).Average() / perfs.Take(perfs.Count / 3).Average() : 0;
+        double? cpuT = s.Max(x => x.CpuTemp), gpuT = s.Max(x => x.GpuTemp);
+        if (cpuT >= 90) f.Add(new("warn", "The processor ran hot",
+            $"It reached {cpuT:0}°" + (drop >= 0.1 ? $" and slowed down by {P(drop)} to cool off." : ".") + " Check that the fans and vents are clean."));
+        else if (drop >= 0.1) f.Add(new("warn", "The processor slowed down", $"Its speed dropped by {P(drop)} during the test, from heat or power limits."));
+        if (gpuT >= 85) f.Add(new("warn", "The graphics card ran hot", $"It reached {gpuT:0}°. Check its fans, or set a frame limit to lower the load."));
+        if (cpuT is null or < 90 && gpuT is null or < 85 && drop < 0.1 && (cpuT != null || gpuT != null))
+            f.Add(new("ok", "Temperatures were fine", (cpuT, gpuT) switch
+            {
+                ({ } c, { } g) => $"The processor peaked at {c:0}° and the graphics card at {g:0}°.",
+                ({ } c, null) => $"The processor peaked at {c:0}°.",
+                _ => $"The graphics card peaked at {gpuT:0}°.",
+            }));
+
+        if (fps != null && low != null && low < fps * 0.5)
+            f.Add(new("warn", "It stutters", $"It ran at {fps:0} fps on average, but the slowest 1% of frames were at {low:0} fps, which you feel as stutters."));
+
+        var verdict = fps is { } v ? $"{v:0} fps on average" + (limit != null ? $", limited by {limit}" : "")
+            : limit != null ? $"Limited by {limit}" : "It runs with room to spare";
+        return (verdict, f);
+    }
+}

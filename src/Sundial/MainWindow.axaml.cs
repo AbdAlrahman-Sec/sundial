@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         LimitsPage.IsVisible = page == "limits";
         BlocksPage.IsVisible = page == "blocks";
         FocusPage.IsVisible = page == "focus";
+        TestPage.IsVisible = page == "test";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
         Reload();
@@ -93,6 +94,7 @@ public partial class MainWindow : Window
             case "limits": LimitsPage.Load(); break;
             case "blocks": BlocksPage.Load(); break;
             case "focus": FocusPage.Load(); break;
+            case "test": TestPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;
         }
