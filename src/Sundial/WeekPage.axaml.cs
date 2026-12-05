@@ -127,6 +127,15 @@ public partial class WeekPage : UserControl
                 focusRows.Add(($"{g.Name} goal", $"At least {Ui.Short(g.Minutes)} a day",
                     $"{history[g.Id].Count(m => m >= g.Minutes)} of {daysSoFar} days"));
         }
+        // Projects: the week's time on each, and on how many days.
+        var projects = Data.Projects();
+        if (projects.Count > 0)
+        {
+            var pd = Data.ProjectDays(projects, _start, daysSoFar);
+            foreach (var p in projects.OrderByDescending(p => pd[p.Id].Sum()))
+                if (pd[p.Id].Sum() >= 1)
+                    focusRows.Add((p.Name, $"Project · worked on {pd[p.Id].Count(m => m >= 1)} of {daysSoFar} days", Ui.Format(TimeSpan.FromMinutes(pd[p.Id].Sum()))));
+        }
         var focusList = focusRows.Select((f, i) => new ReviewRow(f.Item1, f.Item2, f.Item3, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         var end = _start.AddDays(6);

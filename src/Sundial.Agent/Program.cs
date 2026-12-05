@@ -27,6 +27,10 @@ internal static unsafe class Program
     // Time per website, kept beside app time: the browser's time is not split, sites are extra detail.
     static readonly Tracker SiteTracker = new();
     static readonly List<Session> PendingSites = new();
+    // Time per project, from keywords: also kept beside app time.
+    static readonly Tracker ProjectTracker = new();
+    static readonly List<Session> PendingProjects = new();
+    static List<(long Id, string[] Keywords)> _projects = [];
     static readonly Dictionary<uint, string?> ExeCache = new();
     static Store _store = null!;
     static string _dataDir = "";
@@ -107,6 +111,7 @@ internal static unsafe class Program
         _limited = _store.LimitedPaths();
         _categoryLimits = _store.CategoryLimits();
         _goals = _store.Goals();
+        _projects = _store.Projects();
         ApplySettings();
 
         CreateHiddenWindow();
@@ -172,11 +177,11 @@ internal static unsafe class Program
                     if (ev == NIN_BALLOONUSERCLICK) OpenUi("dashboard");
                     return 0;
                 case WM_WTSSESSION_CHANGE:
-                    if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); }
+                    if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); }
                     if (wParam == WTS_SESSION_UNLOCK) { _locked = false; Back(now); }
                     return 0;
                 case WM_POWERBROADCAST:
-                    if (wParam == PBT_APMSUSPEND) { Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); Flush(); }
+                    if (wParam == PBT_APMSUSPEND) { Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); Flush(); }
                     if (wParam == PBT_APMRESUMEAUTOMATIC && !_locked) Back(now);
                     return 1;
                 case WM_QUERYENDSESSION:
@@ -184,13 +189,13 @@ internal static unsafe class Program
                     return 1;
                 case WM_TOGGLE_PAUSE:
                     Tracker.SetPaused(!Tracker.Paused, now);
-                    SiteTracker.SetPaused(Tracker.Paused, now);
+                    SiteTracker.SetPaused(Tracker.Paused, now); ProjectTracker.SetPaused(Tracker.Paused, now);
                     UpdateTip();
                     return Tracker.Paused ? 1 : 0;
                 case WM_QUERY_PAUSE:
                     return Tracker.Paused ? 1 : 0;
                 case WM_ADDRESS:
-                    if (!Tracker.Away && !_locked && Sites.IsBrowser(Tracker.CurrentApp) && FocusSite(GetForegroundWindow(), now)) Save();
+                    if (!Tracker.Away && !_locked && Sites.IsBrowser(Tracker.CurrentApp) && (FocusSite(GetForegroundWindow(), now) | FocusProject(GetForegroundWindow(), now))) Save();
                     return 0;
                 case WM_QUIT_AGENT:
                     DestroyWindow(_hwnd);
@@ -214,7 +219,7 @@ internal static unsafe class Program
             var before = Tracker.CurrentApp;
             var now = DateTime.UtcNow;
             Tracker.Focus(AppOf(hwnd), now);
-            bool siteChanged = FocusSite(hwnd, now);
+            bool siteChanged = FocusSite(hwnd, now) | FocusProject(hwnd, now);
             // Save on every switch, so a newly opened app shows in the dashboard right away, not up to a minute later.
             if (!string.Equals(before, Tracker.CurrentApp, StringComparison.OrdinalIgnoreCase) || siteChanged) Save();
         }
@@ -225,7 +230,7 @@ internal static unsafe class Program
     {
         // shortcut: watching a video without touching input counts as away after the idle timeout; upgrade by checking fullscreen/audio.
         var idle = IdleTime();
-        if (!Tracker.Away && idle >= _idleAfter) { Tracker.GoAway(now - idle, now); SiteTracker.GoAway(now - idle, now); }
+        if (!Tracker.Away && idle >= _idleAfter) { Tracker.GoAway(now - idle, now); SiteTracker.GoAway(now - idle, now); ProjectTracker.GoAway(now - idle, now); }
         else if (Tracker.Away && !_locked && idle < TimeSpan.FromSeconds(10)) Back(now);
 
         // A Store app that was still loading when it got focus has no app yet; its window doesn't change, so look again.
@@ -236,6 +241,8 @@ internal static unsafe class Program
         }
         // Switching tabs changes the title, not the window: look at the browser's title again.
         if (!Tracker.Away && !_locked && Sites.IsBrowser(Tracker.CurrentApp) && FocusSite(GetForegroundWindow(), now)) Save();
+        // Titles change inside an app too (another file, another tab), so look at the project again.
+        if (!Tracker.Away && !_locked && FocusProject(GetForegroundWindow(), now)) Save();
 
         if (now - _lastFlush >= FlushEvery) Flush();
 
@@ -471,9 +478,10 @@ internal static unsafe class Program
     {
         if (Tracker.Away) _activeSince = now; // back from a break: a new stretch starts
         Tracker.ComeBack(now);
-        SiteTracker.ComeBack(now);
+        SiteTracker.ComeBack(now); ProjectTracker.ComeBack(now);
         Tracker.Focus(AppOf(GetForegroundWindow()), now);
         FocusSite(GetForegroundWindow(), now);
+        FocusProject(GetForegroundWindow(), now);
     }
 
     // The site in the browser in front, from its address bar (its title where there is none); true if it changed.
@@ -499,18 +507,34 @@ internal static unsafe class Program
         return before != SiteTracker.CurrentApp;
     }
 
+    // The project of the window in front, from its title, app and site (set by FocusSite first); true if it changed.
+    static bool FocusProject(nint hwnd, DateTime now)
+    {
+        if (hwnd == 0 || ProcessIdOf(hwnd) == (uint)Environment.ProcessId) return false; // our own menu: not a switch
+        var before = ProjectTracker.CurrentApp;
+        string? project = null;
+        if (_projects.Count > 0 && Tracker.CurrentApp is { } app && !app.EndsWith(@"\Sundial.exe", StringComparison.OrdinalIgnoreCase)
+            && WindowTitle(hwnd) is var title && !Sites.IsPrivate(title))
+            project = ProjectRule.Match(_projects, title, Path.GetFileNameWithoutExtension(app), SiteTracker.CurrentApp)?.ToString();
+        ProjectTracker.Focus(project, now);
+        return before != ProjectTracker.CurrentApp;
+    }
+
     // Writes tracked time up to now, including the app still in front.
     static void Save()
     {
         var now = DateTime.UtcNow;
         Pending.AddRange(Tracker.Drain(now));
         PendingSites.AddRange(SiteTracker.Drain(now));
+        PendingProjects.AddRange(ProjectTracker.Drain(now));
         try
         {
             _store.Save(Pending);
             Pending.Clear(); // only dropped once safely written
             _store.SaveSites(PendingSites);
             PendingSites.Clear();
+            _store.SaveProjects(PendingProjects);
+            PendingProjects.Clear();
         }
         catch (SqliteException e) { Log(e); }
     }
@@ -528,6 +552,7 @@ internal static unsafe class Program
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
             _categoryLimits = _store.CategoryLimits();
             _goals = _store.Goals();
+            _projects = _store.Projects();
             _appsByExe = _store.AppsByExe();
             _trayExes = TrayExes();
             ApplySettings();
@@ -709,7 +734,7 @@ internal static unsafe class Program
         DestroyMenu(menu);
 
         if (cmd == CmdOpen) OpenUi("dashboard");
-        else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); SiteTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
+        else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); SiteTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); ProjectTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
         else if (cmd == CmdFolder) Process.Start("explorer.exe", _dataDir)?.Dispose();
         else if (cmd == CmdQuit) DestroyWindow(_hwnd);
     }

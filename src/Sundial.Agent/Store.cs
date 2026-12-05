@@ -130,6 +130,18 @@ public sealed class Store : IDisposable
                 target  TEXT NOT NULL DEFAULT '',  -- the category's name
                 minutes INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS projects (
+                id       INTEGER PRIMARY KEY,
+                name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                keywords TEXT NOT NULL DEFAULT ''  -- comma-separated, matched in window titles, app names and sites
+            );
+            CREATE TABLE IF NOT EXISTS project_sessions (
+                id         INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL,  -- no foreign key: time for a project removed in the last minute is dropped quietly by readers
+                start_ms   INTEGER NOT NULL,
+                end_ms     INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS project_sessions_start ON project_sessions(start_ms);
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         try { Exec("ALTER TABLE limits ADD COLUMN block INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // 1 = block the app once its time is up
@@ -180,10 +192,12 @@ public sealed class Store : IDisposable
     public void Save(IReadOnlyList<Session> sessions) => Save(sessions, "sessions", "app_id", AppId, _apps);
     // Sessions.App holds the site name here.
     public void SaveSites(IReadOnlyList<Session> sessions) => Save(sessions, "site_sessions", "site_id", SiteId, _sites);
+    // Sessions.App holds the project's id here.
+    public void SaveProjects(IReadOnlyList<Session> sessions) => Save(sessions, "project_sessions", "project_id", long.Parse, _projects);
 
     // Last written row, so a session that continues across saves extends that row instead of adding one.
     sealed class Tail { public long Row = -1, Owner = -1, End = -1; }
-    readonly Tail _apps = new(), _sites = new();
+    readonly Tail _apps = new(), _sites = new(), _projects = new();
     readonly Dictionary<string, long> _siteIds = new(StringComparer.OrdinalIgnoreCase);
 
     void Save(IReadOnlyList<Session> sessions, string table, string column, Func<string, long> idOf, Tail last)
@@ -470,6 +484,18 @@ public sealed class Store : IDisposable
         while (r.Read()) list.Add((r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3)));
         return list;
     }
+
+    // Projects and their keywords, set on the Projects page. Reloaded once a minute.
+    public List<(long Id, string[] Keywords)> Projects()
+    {
+        var list = new List<(long, string[])>();
+        using var c = Cmd("SELECT id, keywords FROM projects ORDER BY id", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) list.Add((r.GetInt64(0), ProjectRule.Keywords(r.GetString(1))));
+        return list;
+    }
+
+    public long ProjectSessionCount() => Scalar("SELECT COUNT(*) FROM project_sessions");
 
     // Minutes in focus sessions started today, as far as each has run (not past its planned end).
     public double FocusMinutesToday()

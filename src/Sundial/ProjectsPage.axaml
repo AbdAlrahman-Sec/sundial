@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.ProjectsPage"
+             x:DataType="local:ProjectsView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="28">
+
+      <StackPanel>
+        <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Projects" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- Each project: the last 7 days, today and the week. -->
+      <StackPanel IsVisible="{Binding HasProjects}">
+        <TextBlock Classes="h2" Text="Last 7 days" />
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding Projects}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:ProjectRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,14">
+                  <Grid ColumnDefinitions="*,24,Auto,28,80,16,80,24,Auto,8,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Keywords}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <!-- One bar a day, oldest first, scaled to the busiest day of any project. -->
+                    <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" Height="28" VerticalAlignment="Center">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:ProjectBar">
+                          <Panel Width="8" Height="28" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                            <Border Height="{Binding Height}" VerticalAlignment="Bottom" CornerRadius="2" Background="{DynamicResource Accent}" />
+                            <Border Height="2" VerticalAlignment="Bottom" CornerRadius="1" Background="{DynamicResource Fill}" />
+                          </Panel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                      <TextBlock Classes="muted" FontSize="12" Text="Today" />
+                      <TextBlock Text="{Binding Today}" FontWeight="SemiBold" FontFeatures="tnum" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6" VerticalAlignment="Center">
+                      <TextBlock Classes="muted" FontSize="12" Text="7 days" />
+                      <TextBlock Text="{Binding Week}" FontWeight="SemiBold" FontFeatures="tnum" />
+                    </StackPanel>
+                    <Button Grid.Column="8" Classes="flat" Content="Keywords" Padding="12,0" Click="OnKeywords" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Name, StringFormat='Keywords for {0}'}" />
+                    <Button Grid.Column="10" Classes="flat" Content="Remove" Padding="12,0" Click="OnRemove" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Name, StringFormat='Remove the project {0}'}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+
+      <!-- Add one. -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Add a project" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="Time counts toward a project while the window in front has one of its keywords in its title, its app's name or its website. Separate keywords with commas. Counting starts when you add it." />
+        <Border Classes="group" Padding="16,12">
+          <Grid ColumnDefinitions="200,12,*,12,Auto">
+            <TextBox x:Name="NewName" Watermark="Name, like Sundial" MaxLength="40" VerticalAlignment="Center"
+                     AutomationProperties.Name="Project name" />
+            <TextBox x:Name="NewKeywords" Grid.Column="2" Watermark="Keywords, like sundial, avalonia" VerticalAlignment="Center"
+                     AutomationProperties.Name="Project keywords" />
+            <Button Grid.Column="4" Classes="primary" Content="Add project" Padding="20,0" Click="OnAdd" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <TextBlock x:Name="Problem" Classes="muted over" FontSize="12" Margin="4,8,4,0" TextWrapping="Wrap" IsVisible="False" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         FocusPage.IsVisible = page == "focus";
         TestPage.IsVisible = page == "test";
         GoalsPage.IsVisible = page == "goals";
+        ProjectsPage.IsVisible = page == "projects";
         AlertsPage.IsVisible = page == "alerts";
         SettingsPage.IsVisible = page == "settings";
         Reload();
@@ -98,6 +99,7 @@ public partial class MainWindow : Window
             case "focus": FocusPage.Load(); break;
             case "test": TestPage.Load(); break;
             case "goals": GoalsPage.Load(); break;
+            case "projects": ProjectsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;
         }
@@ -168,6 +170,7 @@ public partial class MainWindow : Window
         DayBreakdown.Show(d.Apps, d.Sites ?? []);
         ShowTimeline(d.Timeline ?? []);
         ShowGoals(d);
+        ShowProjects(d);
         ShowSystem(today);
     }
 
@@ -184,6 +187,19 @@ public partial class MainWindow : Window
             return new DayGoal(g.Name, g.Kind == "focus" ? Brush("Accent") ?? Brushes.Gray : Categories.ColorOf(g.Target), Math.Clamp(done / g.Minutes, 0, 1),
                 done >= g.Minutes ? $"Reached · {Ui.Format(TimeSpan.FromMinutes(done))}" : $"{Ui.Format(TimeSpan.FromMinutes(done))} of {Ui.Short(g.Minutes)}");
         }).ToList();
+    }
+
+    // Time on each project on the day shown, the bar against the day's screen time.
+    void ShowProjects(DayData d)
+    {
+        var projects = Data.Projects();
+        ProjectsCard.IsVisible = projects.Count > 0;
+        if (projects.Count == 0) return;
+        var mins = Data.ProjectDays(projects, _day, 1);
+        var total = Math.Max(1, d.Total.TotalMinutes);
+        DayProjects.ItemsSource = projects.Select(p => (p, m: mins[p.Id][0])).OrderByDescending(x => x.m)
+            .Select(x => new DayGoal(x.p.Name, Brushes.Transparent, Math.Clamp(x.m / Math.Max(total, mins.Values.Max(v => v[0])), 0, 1),
+                x.m < 1 ? "–" : Ui.Format(TimeSpan.FromMinutes(x.m)))).ToList();
     }
 
     string _timelineSpan = "";

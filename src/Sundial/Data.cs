@@ -30,6 +30,7 @@ public sealed record Goal(long Id, string Kind, string Target, int Minutes) // K
     public string Name => Kind == "focus" ? "Focus" : Target;
 }
 
+public sealed record Project(long Id, string Name, string Keywords); // Keywords: comma-separated, matched by the agent
 public sealed record FocusSession(DateTime Start, TimeSpan Planned, TimeSpan Length, int Blocked, bool Running, List<long> Apps);
 
 public static class Data
@@ -624,6 +625,68 @@ public static class Data
             var f = focus.Where(s => s.Start.Date == day).Sum(s => s.Length.TotalMinutes);
             foreach (var g in goals) result[g.Id][i] = GoalDone(g, d, f);
         }
+        return result;
+    }
+
+    // Projects: the agent counts time toward one while a window whose title, app or site has one of its keywords is in front.
+    const string ProjectsTable = """
+        CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, keywords TEXT NOT NULL DEFAULT '');
+        """;
+
+    public static List<Project> Projects()
+    {
+        var list = new List<Project>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return list;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT id, name, keywords FROM projects ORDER BY id";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(new Project(r.GetInt64(0), r.GetString(1), r.GetString(2)));
+        }
+        catch (SqliteException) { } // the agent hasn't made the table yet
+        return list;
+    }
+
+    // Keywords tidied to "a, b"; none given means the name itself.
+    public static string Keywords(string text, string name) =>
+        string.Join(", ", text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) is { Length: > 0 } k ? k : name.Trim();
+
+    public static void AddProject(string name, string keywords) =>
+        Write(ProjectsTable + "INSERT INTO projects (name, keywords) VALUES ($n, $k);", ("$n", name.Trim()), ("$k", Keywords(keywords, name)));
+    public static void SetProjectKeywords(Project p, string keywords) =>
+        Write("UPDATE projects SET keywords = $k WHERE id = $id;", ("$k", Keywords(keywords, p.Name)), ("$id", p.Id));
+    public static void DeleteProject(long id) =>
+        Write("DELETE FROM project_sessions WHERE project_id = $id; DELETE FROM projects WHERE id = $id;", ("$id", id));
+
+    // Each project's minutes on each of `days` days from `from` (oldest first), split at midnight.
+    public static Dictionary<long, double[]> ProjectDays(List<Project> projects, DateTime from, int days)
+    {
+        var result = projects.ToDictionary(p => p.Id, _ => new double[days]);
+        if (projects.Count == 0) return result;
+        from = from.Date;
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return result;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT project_id, start_ms, end_ms FROM project_sessions WHERE end_ms > $from AND start_ms < $to";
+            cmd.Parameters.AddWithValue("$from", Ms(from));
+            cmd.Parameters.AddWithValue("$to", Ms(from.AddDays(days)));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (!result.TryGetValue(r.GetInt64(0), out var mins)) continue; // a project removed since
+                DateTime start = Local(r.GetInt64(1)), end = Local(r.GetInt64(2));
+                for (int i = 0; i < days; i++)
+                {
+                    DateTime a = from.AddDays(i), b = a.AddDays(1);
+                    if (end > a && start < b) mins[i] += ((end < b ? end : b) - (start > a ? start : a)).TotalMinutes;
+                }
+            }
+        }
+        catch (SqliteException) { } // the agent hasn't made the table yet
         return result;
     }
 

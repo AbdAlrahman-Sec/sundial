@@ -371,3 +371,18 @@ public static class GoalRule
     public static Alert Message(string kind, string target, int minutes) =>
         new("goal", $"Goal reached: {LimitRule.Fmt(TimeSpan.FromMinutes(minutes))} of {(kind == "focus" ? "focus" : target)}", "That's today's goal done.");
 }
+
+// Projects: time goes to the first project with a keyword in the window's title, the app's file name or the site.
+public static class ProjectRule
+{
+    public static string[] Keywords(string text) => text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public static long? Match(IReadOnlyList<(long Id, string[] Keywords)> projects, params string?[] texts)
+    {
+        foreach (var (id, words) in projects)
+            foreach (var w in words)
+                foreach (var t in texts)
+                    if (t != null && t.Contains(w, StringComparison.OrdinalIgnoreCase)) return id;
+        return null;
+    }
+}

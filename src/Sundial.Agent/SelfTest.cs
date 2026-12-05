@@ -37,6 +37,9 @@ internal static class SelfTest
                 st.SaveSites([new Session("YouTube", At(0), At(1))]);
                 st.SaveSites([new Session("YouTube", At(1), At(2)), new Session("youtube", At(4), At(5))]);
                 Check(st.SiteSessionCount() == 2, "site sessions merge too");
+                st.SaveProjects([new Session("1", At(0), At(1))]);
+                st.SaveProjects([new Session("1", At(1), At(2)), new Session("2", At(2), At(3))]);
+                Check(st.ProjectSessionCount() == 2 && st.Projects().Count == 0, "project sessions merge too");
 
 
                 // An app update moves it to a new versioned folder: still one app.
@@ -164,6 +167,11 @@ internal static class SelfTest
             Check(GoalRule.Reached(180, 180) && !GoalRule.Reached(179.5, 180) && !GoalRule.Reached(10, 0)
                   && GoalRule.Message("category", "Productivity", 180).Title == "Goal reached: 3h 00m of Productivity"
                   && GoalRule.Message("focus", "", 60).Title == "Goal reached: 1h 00m of focus", "goals");
+
+            List<(long, string[])> projects = [(1, ProjectRule.Keywords(" sundial , ")), (2, ProjectRule.Keywords("Uni, canvas"))];
+            Check(ProjectRule.Match(projects, "Program.cs - Sundial - Visual Studio Code", "Code", null) == 1
+                  && ProjectRule.Match(projects, "Week 3", "zen", "Canvas") == 2 && ProjectRule.Match(projects, "", "Discord", null) == null
+                  && ProjectRule.Keywords(" a,, b ").SequenceEqual(["a", "b"]), "projects from keywords");
 
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });

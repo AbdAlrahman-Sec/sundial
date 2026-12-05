@@ -120,6 +120,12 @@
                 <TextBlock Text="Goals" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="nav" Tag="projects" Click="OnNav" AutomationProperties.Name="Projects">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M2,4 V13 H14 V5.5 H7.5 L6,4 Z" />
+                <TextBlock Text="Projects" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alerts">
               <StackPanel Orientation="Horizontal" Spacing="9">
                 <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" />
@@ -151,6 +157,7 @@
     <local:FocusPage x:Name="FocusPage" Grid.Column="1" IsVisible="False" />
     <local:TestPage x:Name="TestPage" Grid.Column="1" IsVisible="False" />
     <local:GoalsPage x:Name="GoalsPage" Grid.Column="1" IsVisible="False" />
+    <local:ProjectsPage x:Name="ProjectsPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
     <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />
 
@@ -285,6 +292,31 @@
                     <local:UsageBar Grid.Column="4" Height="6" Used="{Binding Used}" VerticalAlignment="Center"
                                     Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}" />
                     <TextBlock Grid.Column="6" Classes="muted" Text="{Binding Detail}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- Projects: this day's time on each -->
+        <Border x:Name="ProjectsCard" Classes="group" Padding="22,16,22,16">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="caption" Text="PROJECTS" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="link" Tag="projects" Click="OnNav" Content="Edit projects" Margin="0,-6,0,-6" />
+            </Grid>
+            <ItemsControl x:Name="DayProjects">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:DayGoal">
+                  <Grid ColumnDefinitions="150,12,*,16,Auto">
+                    <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <local:UsageBar Grid.Column="2" Height="6" Used="{Binding Used}" VerticalAlignment="Center"
+                                    Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}" />
+                    <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Detail}" VerticalAlignment="Center" FontFeatures="tnum" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
