@@ -29,6 +29,45 @@
         <TextBlock Text="Limits" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
       </StackPanel>
 
+      <!-- Blocked now: apps whose time is up and that block, with a way out. -->
+      <StackPanel IsVisible="{Binding HasBlocked}">
+        <TextBlock Classes="h2" Text="Blocked now" />
+        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+                   Text="These apps used their time today, so Sundial minimizes them when they're opened. Take a little more time, or unblock for today." />
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding Blocked}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:BlockedRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,16,Auto">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                      <Panel>
+                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Classes.over="{Binding !Paused}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Classes="flat" Content="15 more minutes" Padding="14,0" Click="OnMoreTime" IsVisible="{Binding !Paused}"
+                              AutomationProperties.Name="{Binding Name, StringFormat='15 more minutes on {0}'}" />
+                      <Button Classes="flat" Content="Unblock for today" Padding="14,0" Click="OnUnblockToday" IsVisible="{Binding !Paused}"
+                              AutomationProperties.Name="{Binding Name, StringFormat='Unblock {0} for today'}" />
+                      <Button Classes="flat" Content="Block again" Padding="14,0" Click="OnBlockAgain" IsVisible="{Binding Paused}"
+                              AutomationProperties.Name="{Binding Name, StringFormat='Block {0} again'}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+
       <!-- App limits: every app is right here; pick a time on the right. -->
       <StackPanel>
         <TextBlock Classes="h2" Text="App limits" />

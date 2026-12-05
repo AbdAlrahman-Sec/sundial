@@ -491,6 +491,28 @@ public static class Data
         cmd.ExecuteNonQuery();
     }
 
+    // Apps whose limit blocks them, with when blocking is paused until (UTC; MinValue when not paused).
+    public static Dictionary<long, DateTime> Blocking()
+    {
+        var d = new Dictionary<long, DateTime>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return d;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT app_id, unblock_ms FROM limits WHERE block = 1";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetInt64(0)] = r.GetInt64(1) == 0 ? DateTime.MinValue : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(1)).UtcDateTime;
+        }
+        catch (SqliteException) { } // agent from before blocking
+        return d;
+    }
+
+    // Pause an app's block until a time (UTC), or null to block again now. The agent reads it on its next check (5 s).
+    public static void Unblock(long appId, DateTime? untilUtc) =>
+        Write("UPDATE limits SET unblock_ms = $t WHERE app_id = $a;",
+            ("$t", untilUtc is { } u ? new DateTimeOffset(u, TimeSpan.Zero).ToUnixTimeMilliseconds() : 0L), ("$a", appId));
+
     // Whether an app's limit blocks it; false before the agent has added the column.
     public static bool Blocks(long appId)
     {

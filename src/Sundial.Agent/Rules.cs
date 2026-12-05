@@ -30,7 +30,7 @@ public static class LimitRule
         block && used >= limit && !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase);
 
     public static Alert Blocked(string app, TimeSpan limit) =>
-        new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. To keep going, raise the limit or turn off blocking in Sundial.");
+        new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. For more time, open Sundial's Limits page.");
 
     // The stages already notified today, kept in a setting so restarting the agent doesn't repeat them.
     // One line for the date, then "app<TAB>stage" per line.

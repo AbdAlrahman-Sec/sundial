@@ -326,7 +326,8 @@ internal static unsafe class Program
             if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, st.Limit)); // when blocking, the block notice says it
         }
         // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
-        if (LimitRule.ShouldBlock(used, st.Limit, st.Block, app) && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
+        // Read every tick, so "15 more minutes" on the Limits page takes effect at once.
+        if (LimitRule.ShouldBlock(used, st.Limit, st.Block && DateTime.UtcNow >= st.UnblockedUntil, app) && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
         {
             ShowWindow(hwnd, 6); // SW_MINIMIZE
             bool first = !BlockNoticeAt.ContainsKey(app);

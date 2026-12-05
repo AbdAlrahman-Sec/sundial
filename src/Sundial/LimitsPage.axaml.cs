@@ -9,7 +9,8 @@ namespace Sundial.App;
 
 public sealed record LimitRow(long Id, string Name, string Detail, bool IsOver, bool HasLimit, double Used, double Limit,
     int? Minutes, Bitmap? Icon, string Mono, Thickness Separator);
-public sealed record LimitsView(string Subtitle, List<LimitRow> Limits, bool HasApps, string? MoreText);
+public sealed record BlockedRow(long Id, string Name, string Detail, bool Paused, Bitmap? Icon, string Mono, Thickness Separator);
+public sealed record LimitsView(string Subtitle, List<LimitRow> Limits, bool HasApps, string? MoreText, List<BlockedRow> Blocked, bool HasBlocked);
 
 // Everything the user sets up to be told about: daily app limits and their own alerts.
 public partial class LimitsPage : UserControl
@@ -101,6 +102,19 @@ public partial class LimitsPage : UserControl
             return new LimitRow(a.Id, a.Name, detail, over, true, a.Today.TotalMinutes / scale, lim.TotalMinutes / scale, m,
                 Ui.Icon(a.IconFile), Ui.Mono(a.Name), Sep(i));
         }).ToList();
+        // Blocked now: time's up and blocking is on; also the ones on a break from it, to block again.
+        var blocking = Data.Blocking();
+        var nowUtc = DateTime.UtcNow;
+        var blocked = apps.Where(a => blocking.ContainsKey(a.Id) && a.LimitMinutes is { } bm && a.Today >= TimeSpan.FromMinutes(bm))
+            .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .Select((a, i) =>
+            {
+                bool paused = blocking[a.Id] > nowUtc;
+                var detail = paused ? $"Unblocked until {blocking[a.Id].ToLocalTime():HH:mm}"
+                    : $"Blocked for today · {Ui.Format(a.Today)} of {Ui.Format(TimeSpan.FromMinutes(a.LimitMinutes!.Value))}";
+                return new BlockedRow(a.Id, a.Name, detail, paused, Ui.Icon(a.IconFile), Ui.Mono(a.Name), Sep(i));
+            }).ToList();
+
         string? more = _all ? (ordered.Count > Shown ? "Show fewer" : null)
                      : ordered.Count > shown.Count ? $"Show all {ordered.Count} apps" : null;
 
@@ -125,10 +139,19 @@ public partial class LimitsPage : UserControl
             (0, 0) => "Nothing set up yet",
             _ => $"{limited} app limit{(limited == 1 ? "" : "s")} · {alertsOn} alert{(alertsOn == 1 ? "" : "s")} on",
         };
-        DataContext = new LimitsView(subtitle, rows, rows.Count > 0, more);
+        DataContext = new LimitsView(subtitle, rows, rows.Count > 0, more, blocked, blocked.Count > 0);
     }
 
     static Thickness Sep(int i) => new(0, i == 0 ? 0 : 0.5, 0, 0);
+
+    void OnMoreTime(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UnblockFor(sender, r => DateTime.UtcNow.AddMinutes(15));
+    void OnUnblockToday(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UnblockFor(sender, r => DateTime.Today.AddDays(1).ToUniversalTime());
+    void OnBlockAgain(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UnblockFor(sender, r => null);
+
+    void UnblockFor(object? sender, Func<BlockedRow, DateTime?> until)
+    {
+        if (sender is Button { DataContext: BlockedRow row }) Try(() => Data.Unblock(row.Id, until(row)));
+    }
 
     void OnMore(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
