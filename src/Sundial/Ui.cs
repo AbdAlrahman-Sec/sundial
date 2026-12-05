@@ -31,16 +31,29 @@ public static class Ui
     }
 
     // Alert kinds the agent writes, with a label and a 16-px line icon.
-    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("cpu", "CPU"), ("memory", "Memory"), ("day", "Screen time")];
+    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("rule", "Custom"), ("cpu", "CPU"), ("memory", "Memory"), ("day", "Screen time")];
 
     public static Geometry KindIcon(string kind) => Geometry.Parse(kind switch
     {
         "limit" => "M4.5,2 L11.5,2 M4.5,14 L11.5,14 M5.5,2 L5.5,3.5 C5.5,5.5 10.5,6 10.5,8 C10.5,10 5.5,10.5 5.5,12.5 L5.5,14 M10.5,2 L10.5,3.5 C10.5,5.5 5.5,6 5.5,8 C5.5,10 10.5,10.5 10.5,12.5 L10.5,14",
         "cpu" => "M4,4 H12 V12 H4 Z M6.5,6.5 H9.5 V9.5 H6.5 Z M6,1.5 V4 M10,1.5 V4 M6,12 V14.5 M10,12 V14.5 M1.5,6 H4 M1.5,10 H4 M12,6 H14.5 M12,10 H14.5",
         "memory" => "M2,5 H14 V11 H2 Z M4.5,11 V13.5 M8,11 V13.5 M11.5,11 V13.5 M5,7.5 V8.5 M8,7.5 V8.5 M11,7.5 V8.5",
-        "day" => "M8,2 A6,6 0 1 0 8.01,2 M8,5 L8,8 L10,9.5",
+        "day" or "screen" => "M8,2 A6,6 0 1 0 8.01,2 M8,5 L8,8 L10,9.5",
+        "rule" => "M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5",
+        "break" => "M3,6 H11 V10 A3,3 0 0 1 8,13 H6 A3,3 0 0 1 3,10 Z M11,7 H12 A1.5,1.5 0 0 1 12,10 H11 M5.5,2 V4 M8.5,2 V4",
+        "ram" => "M2,5 H14 V11 H2 Z M4.5,11 V13.5 M8,11 V13.5 M11.5,11 V13.5 M5,7.5 V8.5 M8,7.5 V8.5 M11,7.5 V8.5",
         _ => "M8,2.5 L14,13.5 L2,13.5 Z M8,6.5 L8,9.5 M8,11.5 L8,11.6",
     });
+
+    // What a custom alert does, in words: (title, explanation). Mirrors RuleWatch in the agent.
+    public static (string Title, string Detail) RuleText(string kind, int value) => kind switch
+    {
+        "screen" => ($"Screen time over {Short(value)}", "Once a day, when today's total gets there."),
+        "break" => ($"Break every {Short(value)}", "After this long at the PC without a break, and again until you take one."),
+        "cpu" => ($"CPU above {value}%", "When the whole processor stays this busy for 5 minutes."),
+        "ram" => ($"Memory above {value}%", "When this much memory stays in use for 5 minutes."),
+        _ => (kind, ""),
+    };
 
     // The first day of the week from Windows' region settings (the app runs with invariant culture).
     public static DayOfWeek FirstDayOfWeek()
@@ -60,6 +73,10 @@ public static class Ui
             : t.Date == DateTime.Today ? $"today {t:HH:mm}" : t.Date == DateTime.Today.AddDays(-1) ? $"yesterday {t:HH:mm}"
             : t.Year == DateTime.Today.Year ? t.ToString("d MMM") : t.ToString("d MMM yyyy");
     }
+
+    // "4h", "1h 30m", "45m": for settings values rather than measured time.
+    public static string Short(int minutes) =>
+        minutes < 60 ? $"{minutes}m" : minutes % 60 == 0 ? $"{minutes / 60}h" : $"{minutes / 60}h {minutes % 60}m";
 
     public static string Format(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}m" : "0m";

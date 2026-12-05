@@ -16,6 +16,9 @@ internal static unsafe class Program
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
     static TimeSpan _idleAfter = TimeSpan.FromMinutes(5);
     static Dictionary<string, string> _settings = new();
+    static List<Rule> _rules = [];
+    static readonly RuleWatch RuleWatch = new();
+    static DateTime _activeSince = DateTime.UtcNow; // start of the current stretch without a break
     static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(60);
 
     static readonly Tracker Tracker = new();
@@ -165,8 +168,24 @@ internal static unsafe class Program
         NewDay();
         CheckLimit(now);
         if (++_ticks % 6 == 0) // every 30 s
-            foreach (var a in _watch.Sample(Sampler.Sample(now), now, Path.GetFileName(Tracker.CurrentApp)))
+        {
+            var programs = Sampler.Sample(now);
+            foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp)))
                 Notify(a);
+            if (_rules.Count > 0) CheckRules(now, programs);
+        }
+    }
+
+    static void CheckRules(DateTime now, List<(string Name, double Cpu, long Mem)> programs)
+    {
+        var today = _rules.Any(r => r.Kind == "screen") ? _store.TrackedToday() : TimeSpan.Zero;
+        bool active = !Tracker.Away && !Tracker.Paused && !_locked;
+        var (used, total) = Memory();
+        var topCpu = programs.Count > 0 ? programs.MaxBy(p => p.Cpu).Name : null;
+        var topMem = programs.Count > 0 ? programs.MaxBy(p => p.Mem).Name : null;
+        foreach (var a in RuleWatch.Check(_rules, now, DateTime.Today, today, active ? _activeSince : null,
+                     Math.Min(1, programs.Sum(p => p.Cpu)), topCpu, used / (double)total, used / (double)(1L << 30), total / (double)(1L << 30), topMem))
+            Notify(a);
     }
 
     static void NewDay()
@@ -225,6 +244,7 @@ internal static unsafe class Program
 
     static void Back(DateTime now)
     {
+        if (Tracker.Away) _activeSince = now; // back from a break: a new stretch starts
         Tracker.ComeBack(now);
         Tracker.Focus(AppOf(GetForegroundWindow()), now);
     }
@@ -264,6 +284,7 @@ internal static unsafe class Program
         if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
             _idleAfter = TimeSpan.FromMinutes(m);
         _watch.Limits = Thresholds.For(_settings.GetValueOrDefault("sensitivity"));
+        _rules = _store.LoadRules();
     }
 
     static string? AppOf(nint hwnd)

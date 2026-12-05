@@ -6,6 +6,7 @@ public sealed record AppUsage(long Id, string Name, string? IconFile, TimeSpan T
 public sealed record AlertItem(DateTime Time, string Kind, string Title, string Detail);
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps);
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes);
+public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts);
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
@@ -163,6 +164,40 @@ public static class Data
         using var r = cmd.ExecuteReader();
         while (r.Read()) list.Add(new AlertItem(Local(r.GetInt64(0)), r.GetString(1), r.GetString(2), r.GetString(3)));
         return list;
+    }
+
+    public static List<RuleItem> Rules()
+    {
+        var list = new List<RuleItem>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return list;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT id, kind, value, enabled FROM rules ORDER BY id";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(new RuleItem(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3) != 0));
+        }
+        catch (SqliteException) { } // older agent without the table yet
+        return list;
+    }
+
+    const string RulesTable = "CREATE TABLE IF NOT EXISTS rules (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, value INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);";
+
+    public static void AddRule(string kind, int value) =>
+        Write(RulesTable + "INSERT INTO rules (kind, value) VALUES ($k, $v);", ("$k", kind), ("$v", value));
+    public static void SetRuleEnabled(long id, bool on) =>
+        Write("UPDATE rules SET enabled = $e WHERE id = $id;", ("$e", on ? 1 : 0), ("$id", id));
+    public static void DeleteRule(long id) => Write("DELETE FROM rules WHERE id = $id;", ("$id", id));
+
+    static void Write(string sql, params (string, object)[] args)
+    {
+        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var (k, v) in args) cmd.Parameters.AddWithValue(k, v);
+        cmd.ExecuteNonQuery();
     }
 
     public static Dictionary<string, string> Settings()

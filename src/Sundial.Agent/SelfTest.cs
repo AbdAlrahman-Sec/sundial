@@ -70,6 +70,24 @@ internal static class SelfTest
                   && !DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4), Thresholds.Low), "day rule sensitivity");
             Check(Thresholds.For("nonsense") == Thresholds.Normal, "unknown level is normal");
 
+            // Custom rules.
+            var rw = new RuleWatch();
+            Rule[] rules = [new(1, "screen", 240), new(2, "break", 60), new(3, "cpu", 80), new(4, "ram", 90)];
+            var day = new DateTime(2026, 3, 10);
+            List<Alert> Run(DateTime at, TimeSpan today, DateTime? since, double cpu, double ram) =>
+                rw.Check(rules, at, day, today, since, cpu, "x.exe", ram, 1, 2, "y.exe");
+            var t1 = day.ToUniversalTime().AddHours(12);
+            Check(Run(t1, TimeSpan.FromHours(3), t1.AddMinutes(-30), 0.1, 0.5).Count == 0, "rules: calm");
+            Check(Run(t1, TimeSpan.FromHours(4), null, 0.1, 0.5).Single().Title.StartsWith("Screen time"), "rules: screen once");
+            Check(Run(t1.AddMinutes(1), TimeSpan.FromHours(5), null, 0.1, 0.5).Count == 0, "rules: screen not twice a day");
+            Check(Run(t1, TimeSpan.Zero, t1.AddMinutes(-61), 0.1, 0.5).Single().Title == "Time for a break", "rules: break");
+            Check(Run(t1.AddMinutes(30), TimeSpan.Zero, t1.AddMinutes(-61), 0.1, 0.5).Count == 0, "rules: break waits");
+            Check(Run(t1.AddMinutes(60), TimeSpan.Zero, t1.AddMinutes(-61), 0.1, 0.5).Count == 1, "rules: break repeats");
+            var c0 = t1.AddHours(2);
+            Check(Run(c0, TimeSpan.Zero, null, 0.9, 0.95).Count == 0, "rules: cpu/ram need 5 min");
+            Check(Run(c0.AddMinutes(5), TimeSpan.Zero, null, 0.9, 0.95).Count == 2, "rules: cpu and ram after 5 min");
+            Check(Run(c0.AddMinutes(10), TimeSpan.Zero, null, 0.9, 0.95).Count == 0, "rules: then quiet");
+
             var procs = new ProcessSampler();
             procs.Sample(DateTime.UtcNow);
             Thread.Sleep(200);

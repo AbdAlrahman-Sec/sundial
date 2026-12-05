@@ -109,3 +109,61 @@ public static class DayRule
 
     static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 }
+
+// Alerts the user sets up on the Limits page. Kinds and values:
+//   screen: total screen time today reaches `value` minutes (once a day)
+//   break:  `value` minutes of use without a break (idle past the away timeout, lock or sleep); repeats every `value` minutes until one
+//   cpu:    the whole CPU stays at or above `value` % for 5 minutes (then quiet for an hour)
+//   ram:    memory in use stays at or above `value` % for 5 minutes (then quiet for an hour)
+public sealed record Rule(long Id, string Kind, int Value);
+
+public sealed class RuleWatch
+{
+    public static readonly TimeSpan Sustain = TimeSpan.FromMinutes(5), Quiet = TimeSpan.FromHours(1);
+
+    readonly Dictionary<long, DateTime> _fired = new();     // last time each rule fired
+    readonly Dictionary<long, DateTime> _highSince = new(); // cpu/ram rules: when the level was first reached
+
+    // today: screen time so far. activeSince: start of the current stretch without a break (null while away/paused).
+    // cpu, ram: 0..1 of the whole machine. top*: the program using the most, for the message.
+    public List<Alert> Check(IEnumerable<Rule> rules, DateTime now, DateTime localToday, TimeSpan today, DateTime? activeSince,
+        double cpu, string? topCpu, double ram, double usedGb, double totalGb, string? topMem)
+    {
+        var alerts = new List<Alert>();
+        foreach (var r in rules)
+        {
+            var last = _fired.GetValueOrDefault(r.Id, DateTime.MinValue);
+            Alert? a = null;
+            switch (r.Kind)
+            {
+                case "screen":
+                    var goal = TimeSpan.FromMinutes(r.Value);
+                    if (today >= goal && last.ToLocalTime().Date != localToday)
+                        a = new("rule", $"Screen time passed {LimitRule.Fmt(goal)}", $"{LimitRule.Fmt(today)} on the PC today.");
+                    break;
+                case "break":
+                    var every = TimeSpan.FromMinutes(r.Value);
+                    if (activeSince is { } since && now - (last > since ? last : since) >= every)
+                        a = new("rule", "Time for a break", $"You've been at the PC for {LimitRule.Fmt(now - since)} without one.");
+                    break;
+                case "cpu":
+                    if (Sustained(r, cpu * 100, now) && now - last >= Quiet)
+                        a = new("rule", $"CPU above {r.Value}%", $"{cpu:P0} for the last 5 minutes{(topCpu != null ? $". Busiest: {topCpu}" : "")}.");
+                    break;
+                case "ram":
+                    if (Sustained(r, ram * 100, now) && now - last >= Quiet)
+                        a = new("rule", $"Memory above {r.Value}%", $"{usedGb:0.0} of {totalGb:0} GB in use for 5 minutes{(topMem != null ? $". Largest: {topMem}" : "")}.");
+                    break;
+            }
+            if (a is { } fired) { _fired[r.Id] = now; alerts.Add(fired); }
+        }
+        return alerts;
+    }
+
+    bool Sustained(Rule r, double level, DateTime now)
+    {
+        if (level < r.Value) { _highSince.Remove(r.Id); return false; }
+        if (!_highSince.TryGetValue(r.Id, out var since)) _highSince[r.Id] = since = now;
+        return now - since >= Sustain;
+    }
+}

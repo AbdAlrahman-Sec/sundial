@@ -16,6 +16,7 @@
           <StackPanel x:Name="Filters" Orientation="Horizontal">
             <Button Classes="pill on" Content="All" Click="OnFilter" />
             <Button Classes="pill" Content="Limits" Tag="limit" Click="OnFilter" />
+            <Button Classes="pill" Content="Custom" Tag="rule" Click="OnFilter" />
             <Button Classes="pill" Content="CPU" Tag="cpu" Click="OnFilter" />
             <Button Classes="pill" Content="Memory" Tag="memory" Click="OnFilter" />
             <Button Classes="pill" Content="Screen time" Tag="day" Click="OnFilter" />

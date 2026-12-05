@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.LimitsPage"
+             x:DataType="local:LimitsView">
+  <UserControl.Styles>
+    <Style Selector="Button.add">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="10,0,12,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Background" Value="{DynamicResource Fill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Button.add:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <StackPanel>
+        <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Limits" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- App limits -->
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="App limits" VerticalAlignment="Bottom" />
+          <Button x:Name="AddLimit" Grid.Column="1" Classes="add" AutomationProperties.Name="Add limit">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Data="M6,1.5 V10.5 M1.5,6 H10.5" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeLineCap="Round" Width="12" Height="12" />
+              <TextBlock Text="Add limit" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <Border Classes="group" Padding="16,0">
+          <Panel>
+            <TextBlock Classes="muted" FontSize="13" Margin="0,18" TextWrapping="Wrap" IsVisible="{Binding !HasLimits}"
+                       Text="No limits yet. Add one and Sundial lets you know 5 minutes before, when you reach it, and every 30 minutes after." />
+            <ItemsControl ItemsSource="{Binding Limits}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:LimitRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,200,12,*,12,80,8,28">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Panel>
+                          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Panel>
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Classes.over="{Binding IsOver}" Text="{Binding Detail}" />
+                      </StackPanel>
+                      <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Used}" Limit="{Binding Limit}"
+                                      Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                                      Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                      <TextBlock Grid.Column="6" Text="{Binding LimitText}" FontWeight="Medium" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <local:LimitButton Grid.Column="8" AppId="{Binding Id}" Minutes="{Binding Minutes}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </Border>
+      </StackPanel>
+
+      <!-- Custom alerts -->
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="Custom alerts" VerticalAlignment="Bottom" />
+          <Button x:Name="AddAlert" Grid.Column="1" Classes="add" AutomationProperties.Name="Add alert">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Data="M6,1.5 V10.5 M1.5,6 H10.5" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeLineCap="Round" Width="12" Height="12" />
+              <TextBlock Text="Add alert" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <Border Classes="group" Padding="16,0">
+          <Panel>
+            <TextBlock Classes="muted" FontSize="13" Margin="0,18" TextWrapping="Wrap" IsVisible="{Binding !HasRules}"
+                       Text="Set your own: a daily screen-time goal, a reminder to take breaks, or a heads-up when the CPU or memory runs high." />
+            <ItemsControl ItemsSource="{Binding Rules}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:RuleRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,Auto,8,28">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Path Data="{Binding Icon}" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontWeight="Medium" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="4" IsChecked="{Binding Enabled, Mode=OneTime}" IsCheckedChanged="OnRuleToggle"
+                                    AutomationProperties.Name="{Binding Title}" VerticalAlignment="Center" />
+                      <Button Grid.Column="6" Classes="icon" Width="28" Height="28" Click="OnRuleDelete"
+                              ToolTip.Tip="Remove" AutomationProperties.Name="Remove">
+                        <Path Data="M4,4 L12,12 M12,4 L4,12" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.4"
+                              StrokeLineCap="Round" Width="16" Height="16" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </Border>
+        <TextBlock Classes="muted" Margin="4,10,0,0" TextWrapping="Wrap"
+                   Text="Sundial also watches for unusual activity on its own. Turn those alerts on or off, and set how sensitive they are, in Settings." />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

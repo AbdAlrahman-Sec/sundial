@@ -44,6 +44,12 @@ public sealed class Store : IDisposable
                 title   TEXT NOT NULL,
                 detail  TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS rules (
+                id      INTEGER PRIMARY KEY,
+                kind    TEXT NOT NULL,
+                value   INTEGER NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1
+            );
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -140,6 +146,16 @@ public sealed class Store : IDisposable
     public void AddAlert(string kind, string title, string detail) =>
         Exec("INSERT INTO alerts (time_ms, kind, title, detail) VALUES ($t, $k, $ti, $d)",
             ("$t", Ms(DateTime.UtcNow)), ("$k", kind), ("$ti", title), ("$d", detail));
+
+    // Custom alerts from the Limits page; read once a minute.
+    public List<Rule> LoadRules()
+    {
+        var list = new List<Rule>();
+        using var c = Cmd("SELECT id, kind, value FROM rules WHERE enabled = 1", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) list.Add(new Rule(r.GetInt64(0), r.GetString(1), r.GetInt32(2)));
+        return list;
+    }
 
     // Written by the Settings page; read once a minute.
     public Dictionary<string, string> LoadSettings()

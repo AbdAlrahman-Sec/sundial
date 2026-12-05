@@ -26,6 +26,15 @@ internal static unsafe partial class Native
 
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
+    public struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
+    [LibraryImport("kernel32.dll")] public static partial int GlobalMemoryStatusEx(MEMORYSTATUSEX* m);
+
+    // (used, total) physical memory in bytes.
+    public static (ulong Used, ulong Total) Memory()
+    {
+        var m = new MEMORYSTATUSEX { dwLength = (uint)sizeof(MEMORYSTATUSEX) };
+        return GlobalMemoryStatusEx(&m) != 0 ? (m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys) : (0, 1);
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct WNDCLASSEXW

@@ -50,6 +50,12 @@
                 <TextBlock Text="Apps" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="nav" Tag="limits" Click="OnNav" AutomationProperties.Name="Limits">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M4.5,2 L11.5,2 M4.5,14 L11.5,14 M5.5,2 L5.5,3.5 C5.5,5.5 10.5,6 10.5,8 C10.5,10 5.5,10.5 5.5,12.5 L5.5,14 M10.5,2 L10.5,3.5 C10.5,5.5 5.5,6 5.5,8 C5.5,10 10.5,10.5 10.5,12.5 L10.5,14" />
+                <TextBlock Text="Limits" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alerts">
               <StackPanel Orientation="Horizontal" Spacing="9">
                 <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" />
@@ -73,6 +79,7 @@
     <!-- Pages: only one is visible -->
     <local:WeekPage x:Name="WeekPage" Grid.Column="1" IsVisible="False" />
     <local:AppsPage x:Name="AppsPage" Grid.Column="1" IsVisible="False" />
+    <local:LimitsPage x:Name="LimitsPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
     <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />
 
