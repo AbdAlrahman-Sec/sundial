@@ -108,10 +108,10 @@ internal static unsafe class Program
                     return 0;
                 case WM_TRAY:
                     var ev = (uint)(lParam & 0xFFFF);
-                    if (ev == WM_LBUTTONUP) OpenUi(popup: true);
-                    // Right-click opens the app; Shift+right-click keeps the plain menu as a fallback.
+                    if (ev == WM_LBUTTONUP) OpenUi(popup: false);
+                    // Left-click opens the app, right-click the popup; Shift+right-click keeps the plain menu as a fallback.
                     if (ev == WM_RBUTTONUP)
-                        if (GetKeyState(VK_SHIFT) < 0) ShowMenu(); else OpenUi(popup: false);
+                        if (GetKeyState(VK_SHIFT) < 0) ShowMenu(); else OpenUi(popup: true);
                     if (ev == NIN_BALLOONUSERCLICK) OpenUi(popup: false);
                     return 0;
                 case WM_WTSSESSION_CHANGE:
