@@ -33,7 +33,13 @@ public partial class MainWindow : Window
         _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (_page != "settings") Reload(); });
         _live.Start();
         _refresh.Start();
-        Activated += (_, _) => { if (_page != "settings") Reload(); };
+        Activated += (_, _) =>
+        {
+            if (_page == "settings") return;
+            Reload();
+            // The agent saves on the focus switch that brought us here; read again once it has.
+            DispatcherTimer.RunOnce(() => { if (_page != "settings") Reload(); }, TimeSpan.FromMilliseconds(400));
+        };
     }
 
     string _page = "day";

@@ -159,7 +159,14 @@ internal static unsafe class Program
     [UnmanagedCallersOnly]
     static void OnForeground(nint hook, uint ev, nint hwnd, int idObject, int idChild, uint thread, uint time)
     {
-        try { if (!_locked) Tracker.Focus(AppOf(hwnd), DateTime.UtcNow); }
+        try
+        {
+            if (_locked) return;
+            var before = Tracker.CurrentApp;
+            Tracker.Focus(AppOf(hwnd), DateTime.UtcNow);
+            // Save on every switch, so a newly opened app shows in the dashboard right away, not up to a minute later.
+            if (!string.Equals(before, Tracker.CurrentApp, StringComparison.OrdinalIgnoreCase)) Save();
+        }
         catch (Exception e) { Log(e); }
     }
 
@@ -169,6 +176,13 @@ internal static unsafe class Program
         var idle = IdleTime();
         if (!Tracker.Away && idle >= _idleAfter) Tracker.GoAway(now - idle, now);
         else if (Tracker.Away && !_locked && idle < TimeSpan.FromSeconds(10)) Back(now);
+
+        // A Store app that was still loading when it got focus has no app yet; its window doesn't change, so look again.
+        if (Tracker.CurrentApp == null && !Tracker.Away && !_locked && AppOf(GetForegroundWindow()) is { } late)
+        {
+            Tracker.Focus(late, now);
+            Save();
+        }
 
         if (now - _lastFlush >= FlushEvery) Flush();
 
@@ -256,16 +270,22 @@ internal static unsafe class Program
         Tracker.Focus(AppOf(GetForegroundWindow()), now);
     }
 
-    static void Flush()
+    // Writes tracked time up to now, including the app still in front.
+    static void Save()
     {
-        var now = DateTime.UtcNow;
-        Pending.AddRange(Tracker.Drain(now));
+        Pending.AddRange(Tracker.Drain(DateTime.UtcNow));
         try
         {
             _store.Save(Pending);
             Pending.Clear(); // only dropped once safely written
         }
         catch (SqliteException e) { Log(e); }
+    }
+
+    static void Flush()
+    {
+        var now = DateTime.UtcNow;
+        Save();
         ExeCache.Clear(); // process ids get reused, so don't trust old entries for long
         _lastFlush = now;
         UpdateTip();
@@ -307,7 +327,8 @@ internal static unsafe class Program
             _childPid = 0;
             _hostPid = pid;
             EnumChildWindows(hwnd, &FindChildApp, 0);
-            if (_childPid != 0) path = ExePath(_childPid) ?? path;
+            // Still starting up, no app inside yet: count nothing; OnTick asks again until the app shows up.
+            path = _childPid != 0 ? ExePath(_childPid) : null;
         }
         return path;
     }

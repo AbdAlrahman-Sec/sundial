@@ -40,6 +40,7 @@ public partial class PopupWindow : Window
         Show();
         Activate();
         Dispatcher.UIThread.Post(Place, DispatcherPriority.Loaded);
+        DispatcherTimer.RunOnce(() => { if (IsVisible) Load(); }, TimeSpan.FromMilliseconds(400)); // the agent saves on the focus switch that opened us
         _live.Start();
     }
 
