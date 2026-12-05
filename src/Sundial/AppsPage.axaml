@@ -71,6 +71,25 @@
         </StackPanel>
       </Grid>
 
+      <!-- Websites tab: today's browsing at a glance -->
+      <Border Classes="group" Padding="0,16" IsVisible="{Binding ShowFacts}">
+        <ItemsControl ItemsSource="{Binding Facts}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:Fact">
+              <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="22,2">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="muted" Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
       <Border Classes="group" Padding="16,0">
         <StackPanel>
           <!-- Column captions: click to sort -->
@@ -114,6 +133,14 @@
           <ItemsControl ItemsSource="{Binding Idle}" x:Name="IdleList" />
         </Border>
       </StackPanel>
+
+      <!-- Websites marked "not a website": out of every list and total, until shown again -->
+      <StackPanel IsVisible="{Binding HasHidden}">
+        <TextBlock Classes="h2" Text="Hidden" />
+        <Border Classes="group" Padding="16,0" Opacity="0.6">
+          <ItemsControl ItemsSource="{Binding Hidden}" />
+        </Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 
@@ -121,9 +148,9 @@
     <DataTemplate x:DataType="local:AppsRow">
       <Border Classes="approw" BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
         <Grid ColumnDefinitions="32,12,*,12,130,16,150,16,80,12,80,12,80,8,28">
-          <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+          <Border Width="32" Height="32" CornerRadius="8" Background="{Binding TileBrush}">
             <Panel>
-              <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+              <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding MonoBrush}"
                          HorizontalAlignment="Center" VerticalAlignment="Center"
                          IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
               <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />

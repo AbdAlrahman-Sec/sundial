@@ -8,7 +8,7 @@ public sealed record AlertItem(DateTime Time, string Kind, string Title, string 
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays, List<SiteUsage> Sites); // AppDays: minutes per day, by app id
 // Also used for websites (no icon, no limit). Key: what a category choice is saved under.
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
-    string Key = "", string Category = "Other");
+    string Key = "", string Category = "Other", bool IsBrowser = false);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
     DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
@@ -175,7 +175,7 @@ public static class Data
             list.Add(new AppTotal(r.GetInt64(0), name, r.IsDBNull(2) ? null : r.GetString(2),
                 TimeSpan.FromMilliseconds(r.GetInt64(5)), TimeSpan.FromMilliseconds(r.GetInt64(6)),
                 TimeSpan.FromMilliseconds(r.GetInt64(7)), Local(r.GetInt64(8)), r.IsDBNull(3) ? null : r.GetInt32(3),
-                Categories.AppKey(path), Categories.ForApp(path, name, overrides)));
+                Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path)));
         }
         return list;
     }
@@ -239,7 +239,8 @@ public static class Data
         }
         catch (SqliteException) { return []; } // older agent without the tables yet
         return perSite.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value)
-            .Select(kv => new SiteUsage(kv.Key, TimeSpan.FromMinutes(kv.Value), Categories.ForSite(kv.Key, overrides))).ToList();
+            .Select(kv => new SiteUsage(kv.Key, TimeSpan.FromMinutes(kv.Value), Categories.ForSite(kv.Key, overrides)))
+            .Where(s => s.Category != Categories.Hidden).ToList(); // hidden: its time stays with the browser
     }
 
     // Category choices made on the Apps page, by key ("app:<path>", "site:<name>").
@@ -256,6 +257,9 @@ public static class Data
         catch (SqliteException) { } // older agent without the table yet
         return d;
     }
+
+    // Back to the default category (or, for a hidden site, shown again).
+    public static void ClearCategory(string key) => Write("DELETE FROM categories WHERE key = $k;", ("$k", key));
 
     public static void SetCategory(string key, string category) =>
         Write("""

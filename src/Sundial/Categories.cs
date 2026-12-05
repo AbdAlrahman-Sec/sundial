@@ -13,6 +13,9 @@ public static class Categories
         ("Utilities", Brush("#6F86A6")), ("Other", Brush("#B8B8BD")),
     ];
 
+    // Not a category: a site marked "not a website" on the Apps page. Left out of every list and split.
+    public const string Hidden = "Hidden";
+
     static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
 
     public static IBrush ColorOf(string category) => All.FirstOrDefault(c => c.Name == category).Color ?? All[^1].Color;
