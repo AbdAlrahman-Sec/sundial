@@ -44,6 +44,10 @@ public sealed class Store : IDisposable
                 title   TEXT NOT NULL,
                 detail  TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS settings (
+                key   TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -136,6 +140,16 @@ public sealed class Store : IDisposable
     public void AddAlert(string kind, string title, string detail) =>
         Exec("INSERT INTO alerts (time_ms, kind, title, detail) VALUES ($t, $k, $ti, $d)",
             ("$t", Ms(DateTime.UtcNow)), ("$k", kind), ("$ti", title), ("$d", detail));
+
+    // Written by the Settings page; read once a minute.
+    public Dictionary<string, string> LoadSettings()
+    {
+        var d = new Dictionary<string, string>();
+        using var c = Cmd("SELECT key, value FROM settings", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) d[r.GetString(0)] = r.GetString(1);
+        return d;
+    }
 
     public Dictionary<string, Baseline> LoadBaselines()
     {

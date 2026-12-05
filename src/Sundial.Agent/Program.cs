@@ -14,7 +14,8 @@ internal static unsafe class Program
     const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4;
     const nuint TickTimer = 1;
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
-    static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(5);
+    static TimeSpan _idleAfter = TimeSpan.FromMinutes(5);
+    static Dictionary<string, string> _settings = new();
     static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(60);
 
     static readonly Tracker Tracker = new();
@@ -53,6 +54,7 @@ internal static unsafe class Program
         _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
         _watch = new ResourceWatch(_store.LoadBaselines());
         _limited = _store.LimitedPaths();
+        ApplySettings();
 
         CreateHiddenWindow();
         AddTrayIcon();
@@ -153,9 +155,9 @@ internal static unsafe class Program
 
     static void OnTick(DateTime now)
     {
-        // shortcut: watching a video without touching input counts as away after 5 min; upgrade by checking fullscreen/audio.
+        // shortcut: watching a video without touching input counts as away after the idle timeout; upgrade by checking fullscreen/audio.
         var idle = IdleTime();
-        if (!Tracker.Away && idle >= IdleAfter) Tracker.GoAway(now - idle, now);
+        if (!Tracker.Away && idle >= _idleAfter) Tracker.GoAway(now - idle, now);
         else if (Tracker.Away && !_locked && idle < TimeSpan.FromSeconds(10)) Back(now);
 
         if (now - _lastFlush >= FlushEvery) Flush();
@@ -195,6 +197,7 @@ internal static unsafe class Program
 
     static bool Notify(Alert a, bool save = true)
     {
+        if (save && _settings.GetValueOrDefault("alert." + a.Kind) == "0") return false; // turned off in Settings
         if (save)
             try { _store.AddAlert(a.Kind, a.Title, a.Detail); }
             catch (SqliteException e) { Log(e); }
@@ -243,6 +246,7 @@ internal static unsafe class Program
         try
         {
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
+            ApplySettings();
             if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
             if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage))
             {
@@ -252,6 +256,13 @@ internal static unsafe class Program
             }
         }
         catch (SqliteException e) { Log(e); }
+    }
+
+    static void ApplySettings()
+    {
+        _settings = _store.LoadSettings();
+        if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
+            _idleAfter = TimeSpan.FromMinutes(m);
     }
 
     static string? AppOf(nint hwnd)

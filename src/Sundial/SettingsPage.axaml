@@ -1,0 +1,154 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sundial.App.SettingsPage">
+  <UserControl.Styles>
+    <!-- One settings row: title + explanation on the left, the control on the right -->
+    <Style Selector="Border.row">
+      <Setter Property="Padding" Value="0,12" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sep}" />
+    </Style>
+    <Style Selector="Border.row:nth-child(n+2)">
+      <Setter Property="BorderThickness" Value="0,0.5,0,0" />
+    </Style>
+    <Style Selector="Border.row TextBlock.title">
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="720" Margin="40,6,40,40" Spacing="22" HorizontalAlignment="Left">
+
+      <StackPanel>
+        <TextBlock Text="Sundial" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Settings" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <!-- General -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="General" />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Open at sign-in" />
+                  <TextBlock Classes="muted" Text="Start tracking when you sign in to Windows." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch x:Name="Startup" Grid.Column="2" IsCheckedChanged="OnStartup" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Away after" />
+                  <TextBlock Classes="muted" Text="With no mouse or keyboard input for this long, the clock stops." TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Column="2" VerticalAlignment="Center" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+                  <StackPanel x:Name="Idle" Orientation="Horizontal">
+                    <Button Classes="pill" Content="2 min" Tag="2" Click="OnIdle" />
+                    <Button Classes="pill" Content="5 min" Tag="5" Click="OnIdle" />
+                    <Button Classes="pill" Content="10 min" Tag="10" Click="OnIdle" />
+                    <Button Classes="pill" Content="15 min" Tag="15" Click="OnIdle" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Notifications -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Notifications" />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconLimit" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="App limits" />
+                  <TextBlock Classes="muted" Text="5 minutes before a limit, when it's reached, then every 30 minutes over." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="limit" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconDay" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="High screen time" />
+                  <TextBlock Classes="muted" Text="Today runs well past your 7-day average." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="day" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconCpu" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Busy in the background" />
+                  <TextBlock Classes="muted" Text="An app you're not using keeps the CPU busy for 10 minutes." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="cpu" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconMemory" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Unusual memory use" />
+                  <TextBlock Classes="muted" Text="An app uses far more memory than it usually does." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="memory" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Appearance -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Appearance" />
+        <Border Classes="group" Padding="16,0">
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <TextBlock Classes="title" Text="Theme" VerticalAlignment="Center" />
+              <Border Grid.Column="2" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+                <StackPanel x:Name="Themes" Orientation="Horizontal">
+                  <Button Classes="pill" Content="Auto" Tag="system" Click="OnTheme" />
+                  <Button Classes="pill" Content="Light" Tag="light" Click="OnTheme" />
+                  <Button Classes="pill" Content="Dark" Tag="dark" Click="OnTheme" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+        </Border>
+      </StackPanel>
+
+      <!-- Data -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="Data" />
+        <Border Classes="group" Padding="16,0">
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Stored on this PC only" />
+                <TextBlock x:Name="DataPath" Classes="muted" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="flat" Content="Show folder" Padding="14,0" Click="OnFolder" />
+            </Grid>
+          </Border>
+        </Border>
+        <TextBlock x:Name="Version" Classes="muted" Margin="4,10,0,0" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -30,36 +30,54 @@
             <TextBlock Text="Sundial" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
           </StackPanel>
 
-          <StackPanel Spacing="2">
+          <StackPanel x:Name="Nav" Spacing="2">
             <TextBlock Classes="caption" Text="Overview" Margin="10,0,0,4" />
-            <Border Background="{DynamicResource Select}" CornerRadius="7" Height="30" Padding="10,0">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Path Data="M8,2 A6,6 0 1 0 8.01,2 M8,5 L8,8 L10,9.5" Stroke="{DynamicResource Accent}" StrokeThickness="1.4"
-                      StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
-                <TextBlock Text="Day" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Classes="nav on" Tag="day" Click="OnNav" AutomationProperties.Name="Day">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M8,5 A3,3 0 1 0 8.01,5 M8,1 V2.5 M8,13.5 V15 M1,8 H2.5 M13.5,8 H15 M3.05,3.05 L4.1,4.1 M11.9,11.9 L12.95,12.95 M3.05,12.95 L4.1,11.9 M11.9,4.1 L12.95,3.05" />
+                <TextBlock Text="Day" VerticalAlignment="Center" />
               </StackPanel>
-            </Border>
+            </Button>
+            <Button Classes="nav" Tag="week" Click="OnNav" AutomationProperties.Name="Week">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M3,13.5 V8.5 M6.5,13.5 V3.5 M10,13.5 V9.5 M13.5,13.5 V6" />
+                <TextBlock Text="Week" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Tag="apps" Click="OnNav" AutomationProperties.Name="Apps">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M3.5,2.5 H6 A1,1 0 0 1 7,3.5 V6 A1,1 0 0 1 6,7 H3.5 A1,1 0 0 1 2.5,6 V3.5 A1,1 0 0 1 3.5,2.5 Z M10,2.5 H12.5 A1,1 0 0 1 13.5,3.5 V6 A1,1 0 0 1 12.5,7 H10 A1,1 0 0 1 9,6 V3.5 A1,1 0 0 1 10,2.5 Z M3.5,9 H6 A1,1 0 0 1 7,10 V12.5 A1,1 0 0 1 6,13.5 H3.5 A1,1 0 0 1 2.5,12.5 V10 A1,1 0 0 1 3.5,9 Z M10,9 H12.5 A1,1 0 0 1 13.5,10 V12.5 A1,1 0 0 1 12.5,13.5 H10 A1,1 0 0 1 9,12.5 V10 A1,1 0 0 1 10,9 Z" />
+                <TextBlock Text="Apps" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alerts">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" />
+                <TextBlock Text="Alerts" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </StackPanel>
         </StackPanel>
 
-        <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Spacing="10" Margin="10,0">
-          <TextBlock Classes="caption" Text="Appearance" />
-          <Border Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
-            <UniformGrid Columns="3">
-              <Button x:Name="ThemeSystem" Classes="pill" Content="Auto" HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center" Height="24" Padding="0" Click="OnTheme" Tag="system" />
-              <Button x:Name="ThemeLight" Classes="pill" Content="Light" HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center" Height="24" Padding="0" Click="OnTheme" Tag="light" />
-              <Button x:Name="ThemeDark" Classes="pill" Content="Dark" HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center" Height="24" Padding="0" Click="OnTheme" Tag="dark" />
-            </UniformGrid>
-          </Border>
+        <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
+          <Button x:Name="SettingsNav" Classes="nav" Tag="settings" Click="OnNav" AutomationProperties.Name="Settings">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Path Data="M2,4.5 H14 M2,11.5 H14 M5.5,2.75 V6.25 M10.5,9.75 V13.25" />
+              <TextBlock Text="Settings" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <!-- Content -->
-    <ScrollViewer Grid.Column="1" Margin="0,34,0,0">
+    <!-- Pages: only one is visible -->
+    <local:WeekPage x:Name="WeekPage" Grid.Column="1" IsVisible="False" />
+    <local:AppsPage x:Name="AppsPage" Grid.Column="1" IsVisible="False" />
+    <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
+    <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />
+
+    <!-- Day -->
+    <ScrollViewer x:Name="DayPage" Grid.Column="1" Margin="0,34,0,0">
       <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
 
         <Grid ColumnDefinitions="*,Auto">
@@ -70,11 +88,11 @@
           <Border Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,6"
                   Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
             <StackPanel Orientation="Horizontal">
-              <Button Classes="pill" Click="OnPrev" ToolTip.Tip="Previous day" Width="32" Padding="0" HorizontalContentAlignment="Center">
+              <Button Classes="pill" Click="OnPrev" ToolTip.Tip="Previous day" AutomationProperties.Name="Previous day" Width="32" Padding="0" HorizontalContentAlignment="Center">
                 <Path Data="M7.5,2.5 L4,6 L7.5,9.5" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeLineCap="Round" Width="12" Height="12" />
               </Button>
               <Button Classes="pill" Click="OnToday" Content="Today" IsEnabled="{Binding CanGoNext}" />
-              <Button Classes="pill" Click="OnNext" ToolTip.Tip="Next day" Width="32" Padding="0" HorizontalContentAlignment="Center"
+              <Button Classes="pill" Click="OnNext" ToolTip.Tip="Next day" AutomationProperties.Name="Next day" Width="32" Padding="0" HorizontalContentAlignment="Center"
                       IsEnabled="{Binding CanGoNext}">
                 <Path Data="M4.5,2.5 L8,6 L4.5,9.5" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeLineCap="Round" Width="12" Height="12" />
               </Button>
@@ -152,25 +170,7 @@
                                           Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
                           <TextBlock Grid.Column="6" Text="{Binding Time}" FontWeight="Medium"
                                      HorizontalAlignment="Right" VerticalAlignment="Center" />
-                          <Button Grid.Column="8" Classes="icon" Classes.on="{Binding HasLimit}" Click="OnLimitButton"
-                                  ToolTip.Tip="Daily limit" Width="28" Height="28">
-                            <Path Data="M4.5,2 L11.5,2 M4.5,14 L11.5,14 M5.5,2 L5.5,3.5 C5.5,5.5 10.5,6 10.5,8 C10.5,10 5.5,10.5 5.5,12.5 L5.5,14 M10.5,2 L10.5,3.5 C10.5,5.5 5.5,6 5.5,8 C5.5,10 10.5,10.5 10.5,12.5 L10.5,14" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3"
-                                  StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
-                            <Button.Flyout>
-                              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                  <MenuItem Header="No limit" Tag="0" Click="OnLimitPick" />
-                                  <Separator />
-                                  <MenuItem Header="15 minutes" Tag="15" Click="OnLimitPick" />
-                                  <MenuItem Header="30 minutes" Tag="30" Click="OnLimitPick" />
-                                  <MenuItem Header="45 minutes" Tag="45" Click="OnLimitPick" />
-                                  <MenuItem Header="1 hour" Tag="60" Click="OnLimitPick" />
-                                  <MenuItem Header="1 hour 30 minutes" Tag="90" Click="OnLimitPick" />
-                                  <MenuItem Header="2 hours" Tag="120" Click="OnLimitPick" />
-                                  <MenuItem Header="3 hours" Tag="180" Click="OnLimitPick" />
-                                  <MenuItem Header="4 hours" Tag="240" Click="OnLimitPick" />
-                              </MenuFlyout>
-                            </Button.Flyout>
-                          </Button>
+                          <local:LimitButton Grid.Column="8" AppId="{Binding Id}" Minutes="{Binding LimitMinutes}" />
                         </Grid>
                       </Border>
                     </DataTemplate>

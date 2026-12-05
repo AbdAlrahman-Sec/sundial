@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.AlertsPage"
+             x:DataType="local:AlertsView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+          <TextBlock Text="Alerts" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+        </StackPanel>
+        <!-- Filter -->
+        <Border Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,6" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+          <StackPanel x:Name="Filters" Orientation="Horizontal">
+            <Button Classes="pill on" Content="All" Click="OnFilter" />
+            <Button Classes="pill" Content="Limits" Tag="limit" Click="OnFilter" />
+            <Button Classes="pill" Content="CPU" Tag="cpu" Click="OnFilter" />
+            <Button Classes="pill" Content="Memory" Tag="memory" Click="OnFilter" />
+            <Button Classes="pill" Content="Screen time" Tag="day" Click="OnFilter" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Border Classes="group" Padding="24,40" IsVisible="{Binding !HasAlerts}">
+        <StackPanel HorizontalAlignment="Center" Spacing="6">
+          <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" Stroke="{DynamicResource Faint}" StrokeThickness="1.2"
+                StrokeLineCap="Round" StrokeJoin="Round" Width="30" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
+          <TextBlock Text="No alerts" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" Margin="0,8,0,0" />
+          <TextBlock Classes="muted" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="380" TextWrapping="Wrap"
+                     Text="When an app reaches its limit or something unusual happens, it shows up here." />
+        </StackPanel>
+      </Border>
+
+      <ItemsControl ItemsSource="{Binding Days}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:AlertDay">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Label}" />
+              <Border Classes="group" Padding="16,0">
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:AlertEntry">
+                      <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                        <Grid ColumnDefinitions="30,12,*,12,Auto">
+                          <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}" VerticalAlignment="Top">
+                            <Path Data="{Binding Icon}" Classes="kind" Classes.over="{Binding IsWarning}"
+                                  StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                          </Border>
+                          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Time}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

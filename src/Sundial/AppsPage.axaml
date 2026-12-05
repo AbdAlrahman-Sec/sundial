@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.AppsPage"
+             x:DataType="local:AppsView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+          <TextBlock Text="Apps" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+        </StackPanel>
+        <TextBox x:Name="Search" Grid.Column="1" Classes="search" Width="240" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                 Watermark="Search apps" TextChanged="OnSearch">
+          <TextBox.InnerLeftContent>
+            <Path Data="M7,2.5 A4.5,4.5 0 1 0 7.01,2.5 M10.3,10.3 L13.5,13.5" Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
+                  StrokeLineCap="Round" Width="16" Height="16" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+      </Grid>
+
+      <Border Classes="group" Padding="16,0">
+        <StackPanel>
+          <!-- Column captions -->
+          <Grid ColumnDefinitions="32,12,*,12,90,12,90,12,90,8,28" Margin="0,12,0,8">
+            <TextBlock Grid.Column="2" Classes="caption" Text="APP" />
+            <TextBlock Grid.Column="4" Classes="caption" Text="TODAY" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="6" Classes="caption" Text="LAST 7 DAYS" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="8" Classes="caption" Text="ALL TIME" HorizontalAlignment="Right" />
+          </Grid>
+          <Border Height="0.5" Background="{DynamicResource Sep}" />
+          <TextBlock Classes="muted" Margin="0,18" Text="{Binding Empty}" IsVisible="{Binding !HasApps}" />
+          <ItemsControl ItemsSource="{Binding Apps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:AppsRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,12,90,12,90,12,90,8,28">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                      <Panel>
+                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Classes.over="{Binding IsOver}" Text="{Binding Detail}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="4" Text="{Binding Today}" FontWeight="Medium" Classes.over="{Binding IsOver}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="6" Text="{Binding Week}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="8" Text="{Binding All}" Classes="muted" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <local:LimitButton Grid.Column="10" AppId="{Binding Id}" Minutes="{Binding Limit}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

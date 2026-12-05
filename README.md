@@ -27,11 +27,21 @@ Left-click the tray icon to open the dashboard, right-click for the popup (today
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass).
 
+## The dashboard
+
+- **Day:** screen time by hour, most used apps, live CPU/memory/GPU and the day's alerts. Browse back day by day.
+- **Week:** a bar per day (click one to open it), most used apps, daily average and the change from last week. The week starts on the day set in Windows' region settings.
+- **Apps:** every app Sundial has seen, searchable, with today, last 7 days and all time. Set a daily limit here even for an app you haven't opened today.
+- **Alerts:** every notification Sundial has sent, grouped by day, filterable by kind.
+- **Settings:** open at sign-in, how long without input counts as away, which notifications are on, theme, and where the data lives.
+
 ## Limits and alerts
 
-- **Daily limits:** in the dashboard, click the hourglass next to an app. Sundial notifies you 5 minutes before the limit, when you reach it, and every 30 minutes after.
+- **Daily limits:** on the Day or Apps page, click the hourglass next to an app. Sundial notifies you 5 minutes before the limit, when you reach it, and every 30 minutes after.
 - **Background CPU:** a program (not the one you are using) holding 20% or more of the whole CPU for 10 minutes.
 - **Memory:** a program using 3× its own usual memory and over 1 GB. "Usual" is learned on your PC, so this starts after about an hour of observation.
 - **Screen time:** once a day, when today is well above your 7-day average.
 
 Alerts also appear in the dashboard's Alerts list. `Sundial.Agent.exe --test-notify` shows one test notification.
+
+Each kind can be turned off in Settings.

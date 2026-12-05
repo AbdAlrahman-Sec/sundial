@@ -8,7 +8,7 @@ namespace Sundial.App;
 
 public sealed record HourBar(double Height, string Tip);
 public sealed record AppRow(long Id, string Name, string Detail, bool IsOver, string Time, Bitmap? Icon, string Mono,
-    double Used, double Limit, bool HasLimit, Thickness Separator);
+    double Used, double Limit, int? LimitMinutes, Thickness Separator);
 public sealed record AlertRow(string Title, string Detail, string Time, Thickness Separator);
 public sealed record DayView(string DateLabel, string Title, string Total, string? Compare, List<HourBar> Hours, List<AppRow> Apps, bool HasApps,
     List<AlertRow> Alerts, bool HasAlerts, string AlertCount, bool CanGoNext);
@@ -25,13 +25,46 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Load();
-        UpdateThemeButtons();
+        WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
+        LimitButton.Changed += Reload;
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
-        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Load());
+        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (_page != "settings") Reload(); });
         _live.Start();
         _refresh.Start();
-        Activated += (_, _) => Load();
+        Activated += (_, _) => { if (_page != "settings") Reload(); };
+    }
+
+    string _page = "day";
+
+    void OnNav(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string page }) Navigate(page);
+    }
+
+    void Navigate(string page)
+    {
+        _page = page;
+        foreach (var b in Nav.Children.OfType<Button>().Append(SettingsNav)) b.Classes.Set("on", (string?)b.Tag == page);
+        DayPage.IsVisible = page == "day";
+        WeekPage.IsVisible = page == "week";
+        AppsPage.IsVisible = page == "apps";
+        AlertsPage.IsVisible = page == "alerts";
+        SettingsPage.IsVisible = page == "settings";
+        Reload();
+    }
+
+    // Only the page on screen reads the database.
+    void Reload()
+    {
+        switch (_page)
+        {
+            case "day": Load(); break;
+            case "week": WeekPage.Load(); break;
+            case "apps": AppsPage.Load(); break;
+            case "alerts": AlertsPage.Load(); break;
+            case "settings": SettingsPage.Load(); break;
+        }
     }
 
     // shortcut: reads SQLite on the UI thread; it is a few ms for a day, move to a background task if history grows to months.
@@ -56,7 +89,7 @@ public partial class MainWindow : Window
                 : over ? $"{Ui.Format(a.Time - lim)} over the {Ui.Format(lim)} limit"
                 : $"Limit {Ui.Format(lim)} · {share}";
             return new AppRow(a.Id, a.Name, detail, over, Ui.Format(a.Time), Ui.Icon(a.IconFile), Ui.Mono(a.Name),
-                a.Time.TotalMinutes / max, limit is { } x ? x.TotalMinutes / max : -1, limit != null,
+                a.Time.TotalMinutes / max, limit is { } x ? x.TotalMinutes / max : -1, a.LimitMinutes,
                 new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
         }).ToList();
 
@@ -93,41 +126,16 @@ public partial class MainWindow : Window
         if (gpu is { } v) GpuSpark.Push(v);
     }
 
-    AppRow? _limitRow;
-
-    void OnLimitButton(object? sender, RoutedEventArgs e) => _limitRow = (sender as Control)?.DataContext as AppRow;
-
-    void OnLimitPick(object? sender, RoutedEventArgs e)
-    {
-        if (_limitRow == null || sender is not MenuItem { Tag: string tag }) return;
-        var minutes = int.Parse(tag);
-        try { Data.SetLimit(_limitRow.Id, minutes == 0 ? null : minutes); }
-        catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: the limit simply isn't saved; the UI stays unchanged
-        Load();
-    }
-
     void OnPrev(object? sender, RoutedEventArgs e) { _day = _day.AddDays(-1); Load(); }
     void OnNext(object? sender, RoutedEventArgs e) { _day = _day.AddDays(1); Load(); }
     void OnToday(object? sender, RoutedEventArgs e) { _day = DateTime.Today; Load(); }
-
-    void OnTheme(object? sender, RoutedEventArgs e)
-    {
-        App.SetTheme((string)((Button)sender!).Tag!);
-        UpdateThemeButtons();
-    }
-
-    void UpdateThemeButtons()
-    {
-        ThemeSystem.Classes.Set("on", App.Theme == "system");
-        ThemeLight.Classes.Set("on", App.Theme == "light");
-        ThemeDark.Classes.Set("on", App.Theme == "dark");
-    }
 
     protected override void OnClosed(EventArgs e)
     {
         _live.Stop();
         _refresh.Stop();
         _stats.Dispose();
+        LimitButton.Changed -= Reload;
         base.OnClosed(e);
     }
 }

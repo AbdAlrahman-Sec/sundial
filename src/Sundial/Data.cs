@@ -3,7 +3,9 @@ using Microsoft.Data.Sqlite;
 namespace Sundial.App;
 
 public sealed record AppUsage(long Id, string Name, string? IconFile, TimeSpan Time, int? LimitMinutes);
-public sealed record AlertItem(DateTime Time, string Title, string Detail);
+public sealed record AlertItem(DateTime Time, string Kind, string Title, string Detail);
+public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps);
+public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts);
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
@@ -25,13 +27,12 @@ public static class Data
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path = $self
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path LIKE '%\Sundial.exe'
             FROM sessions s JOIN apps a ON a.id = s.app_id LEFT JOIN limits l ON l.app_id = a.id
             WHERE s.end_ms > $from AND s.start_ms < $to
             """;
         cmd.Parameters.AddWithValue("$from", Ms(dayStart.AddDays(-7)));
         cmd.Parameters.AddWithValue("$to", Ms(dayStart.AddDays(1)));
-        cmd.Parameters.AddWithValue("$self", Environment.ProcessPath ?? "");
 
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -40,7 +41,7 @@ public static class Data
             var end = Local(r.GetInt64(1));
 
             var inDay = AddToHours(start, end, dayStart, hours);
-            // Time spent in Sundial itself still counts as screen time, but it never shows up in the app lists.
+            // Time spent in Sundial itself (any copy of Sundial.exe) still counts as screen time, but never shows up in app lists.
             if (inDay > 0 && !r.GetBoolean(6))
             {
                 var id = r.GetInt64(2);
@@ -62,18 +63,143 @@ public static class Data
         TimeSpan? avg = perDay.Count > 0 ? TimeSpan.FromMilliseconds(perDay.Values.Average()) : null;
 
         var alerts = new List<AlertItem>();
-        cmd.CommandText = "SELECT time_ms, title, detail FROM alerts WHERE time_ms >= $day AND time_ms < $to ORDER BY time_ms DESC";
+        cmd.CommandText = "SELECT time_ms, kind, title, detail FROM alerts WHERE time_ms >= $day AND time_ms < $to ORDER BY time_ms DESC";
         cmd.Parameters.AddWithValue("$day", Ms(dayStart));
         using (var a = cmd.ExecuteReader())
-            while (a.Read()) alerts.Add(new AlertItem(Local(a.GetInt64(0)), a.GetString(1), a.GetString(2)));
+            while (a.Read()) alerts.Add(new AlertItem(Local(a.GetInt64(0)), a.GetString(1), a.GetString(2), a.GetString(3)));
 
         return new DayData(total, hours, apps, avg, alerts);
     }
 
-    // The dashboard's only write: the agent picks the change up within a minute.
+    static string DbPath => Path.Combine(Dir, "sundial.db");
+
+    static SqliteConnection? OpenRead()
+    {
+        if (!File.Exists(DbPath)) return null;
+        var db = new SqliteConnection($"Data Source={DbPath};Mode=ReadOnly;Pooling=False");
+        db.Open();
+        return db;
+    }
+
+    // Minutes per day for `days` days from `from`, and per-app time over the whole range.
+    public static RangeData LoadRange(DateTime from, int days)
+    {
+        from = from.Date;
+        var perDay = new double[days];
+        var perApp = new Dictionary<long, (string Name, string? Icon, double Min)>();
+        using var db = OpenRead();
+        if (db == null) return new RangeData(perDay, []);
+
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, a.path LIKE '%\Sundial.exe'
+            FROM sessions s JOIN apps a ON a.id = s.app_id
+            WHERE s.end_ms > $from AND s.start_ms < $to
+            """;
+        cmd.Parameters.AddWithValue("$from", Ms(from));
+        cmd.Parameters.AddWithValue("$to", Ms(from.AddDays(days)));
+        var scratch = new double[24];
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            DateTime start = Local(r.GetInt64(0)), end = Local(r.GetInt64(1));
+            double inRange = 0;
+            for (int i = 0; i < days; i++)
+            {
+                var m = AddToHours(start, end, from.AddDays(i), scratch);
+                perDay[i] += m;
+                inRange += m;
+            }
+            if (inRange > 0 && !r.GetBoolean(5))
+            {
+                var id = r.GetInt64(2);
+                var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0));
+                perApp[id] = (prev.Name, prev.Icon, prev.Min + inRange);
+            }
+        }
+        var apps = perApp.Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMinutes(kv.Value.Min), null))
+            .Where(a => a.Time >= TimeSpan.FromMinutes(1)).OrderByDescending(a => a.Time).ToList();
+        return new RangeData(perDay, apps);
+    }
+
+    // Every app ever tracked (except Sundial), with today, the last 7 days and all time.
+    public static List<AppTotal> AllApps()
+    {
+        var list = new List<AppTotal>();
+        using var db = OpenRead();
+        if (db == null) return list;
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT a.id, a.name, a.icon, l.minutes,
+                   COALESCE(SUM(CASE WHEN s.end_ms > $today THEN s.end_ms - MAX(s.start_ms, $today) END), 0),
+                   COALESCE(SUM(CASE WHEN s.end_ms > $week THEN s.end_ms - MAX(s.start_ms, $week) END), 0),
+                   COALESCE(SUM(s.end_ms - s.start_ms), 0),
+                   COALESCE(MAX(s.end_ms), 0)
+            FROM apps a LEFT JOIN sessions s ON s.app_id = a.id LEFT JOIN limits l ON l.app_id = a.id
+            WHERE a.path NOT LIKE '%\Sundial.exe'
+            GROUP BY a.id
+            ORDER BY 7 DESC
+            """;
+        cmd.Parameters.AddWithValue("$today", Ms(DateTime.Today));
+        cmd.Parameters.AddWithValue("$week", Ms(DateTime.Today.AddDays(-6)));
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            list.Add(new AppTotal(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
+                TimeSpan.FromMilliseconds(r.GetInt64(4)), TimeSpan.FromMilliseconds(r.GetInt64(5)),
+                TimeSpan.FromMilliseconds(r.GetInt64(6)), Local(r.GetInt64(7)), r.IsDBNull(3) ? null : r.GetInt32(3)));
+        return list;
+    }
+
+    // Newest first. kind null = all kinds.
+    public static List<AlertItem> AlertHistory(string? kind, int max = 500)
+    {
+        var list = new List<AlertItem>();
+        using var db = OpenRead();
+        if (db == null) return list;
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT time_ms, kind, title, detail FROM alerts WHERE $k IS NULL OR kind = $k ORDER BY time_ms DESC LIMIT $max";
+        cmd.Parameters.AddWithValue("$k", (object?)kind ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$max", max);
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(new AlertItem(Local(r.GetInt64(0)), r.GetString(1), r.GetString(2), r.GetString(3)));
+        return list;
+    }
+
+    public static Dictionary<string, string> Settings()
+    {
+        var d = new Dictionary<string, string>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return d;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM settings";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetString(0)] = r.GetString(1);
+        }
+        catch (SqliteException) { } // older agent without the table yet: defaults
+        return d;
+    }
+
+    // The agent picks the change up within a minute.
+    public static void SetSetting(string key, string value)
+    {
+        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO settings (key, value) VALUES ($k, $v) ON CONFLICT(key) DO UPDATE SET value = $v;
+            """;
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    // The agent picks the change up within a minute.
     public static void SetLimit(long appId, int? minutes)
     {
-        using var db = new SqliteConnection($"Data Source={Path.Combine(Dir, "sundial.db")};Pooling=False");
+        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = minutes is null
