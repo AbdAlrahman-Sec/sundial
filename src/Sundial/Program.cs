@@ -61,6 +61,12 @@ internal static class SelfTest
         var added = Data.AddToHours(day.AddHours(9.5), day.AddHours(11.25), day, h);
         var ok = h[9] == 30 && h[10] == 60 && h[11] == 15 && added == 105;
 
+        // Timeline: one app's back-to-back stretches join; a real gap, or another app, keeps them apart.
+        var t9 = day.AddHours(9);
+        var merged = Data.Merge([new(t9, t9.AddMinutes(10), "Zen", "Other"), new(t9.AddSeconds(602), t9.AddMinutes(20), "Zen", "Other"),
+            new(t9.AddMinutes(20), t9.AddMinutes(25), "Code", "Productivity"), new(t9.AddMinutes(30), t9.AddMinutes(31), "Code", "Productivity")]);
+        ok &= merged.Count == 3 && merged[0].End == t9.AddMinutes(20) && merged[2].Start == t9.AddMinutes(30);
+
         Array.Clear(h);
         added = Data.AddToHours(day.AddHours(-1), day.AddHours(0.5), day, h); // started the evening before
         ok &= h[0] == 30 && added == 30;

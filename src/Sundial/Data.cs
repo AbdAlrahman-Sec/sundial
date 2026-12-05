@@ -20,7 +20,9 @@ public sealed record FocusStats(int Switches, double SwitchesPerHour, TimeSpan L
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
-    DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
+    DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null, List<Stretch>? Timeline = null); // First/Last: when the day's screen time started and ended
+// One app in front from Start to End (local), for the Day page's timeline.
+public sealed record Stretch(DateTime Start, DateTime End, string App, string Category);
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
 public sealed record FocusSession(DateTime Start, TimeSpan Planned, TimeSpan Length, int Blocked, bool Running, List<long> Apps);
@@ -37,6 +39,7 @@ public static class Data
         var perApp = new Dictionary<long, (string Name, string? Icon, double Ms, int? Limit, string Path)>();
         var perDay = new Dictionary<DateTime, double>(); // the 7 days before, for the average
         DateTime? first = null, last = null;
+        var spans = new List<(DateTime Start, DateTime End, long Id, string Name, string Path)>();
         var dbPath = Path.Combine(Dir, "sundial.db");
         if (!File.Exists(dbPath)) return new DayData(TimeSpan.Zero, hours, [], null, []);
 
@@ -66,6 +69,8 @@ public static class Data
                 if (last == null || e > last) last = e;
             }
             // Time spent in Sundial itself (any copy of Sundial.exe) still counts as screen time, but never shows up in app lists.
+            if (inDay > 0) // the timeline shows Sundial too: otherwise time spent in it reads as time away
+                spans.Add((start < dayStart ? dayStart : start, Min(end, dayStart.AddDays(1)), r.GetInt64(2), r.GetString(3), r.GetString(7)));
             if (inDay > 0 && !r.GetBoolean(6))
             {
                 var id = r.GetInt64(2);
@@ -94,7 +99,22 @@ public static class Data
         using (var a = cmd.ExecuteReader())
             while (a.Read()) alerts.Add(new AlertItem(Local(a.GetInt64(0)), a.GetString(1), a.GetString(2), a.GetString(3)));
 
-        return new DayData(total, hours, apps, avg, alerts, first, last, LoadSites(db, dayStart, 1, overrides));
+        var timeline = Merge(spans.OrderBy(s => s.Start)
+            .Select(s => new Stretch(s.Start, s.End, s.Name, Categories.ForApp(s.Path, s.Name, overrides))).ToList());
+        return new DayData(total, hours, apps, avg, alerts, first, last, LoadSites(db, dayStart, 1, overrides), timeline);
+    }
+
+    // Back-to-back stretches of one app become one (the agent splits them when it saves); a real gap stays, so totals stay true.
+    public static List<Stretch> Merge(List<Stretch> sorted)
+    {
+        var list = new List<Stretch>();
+        foreach (var s in sorted)
+        {
+            if (list.Count > 0 && list[^1] is var last && last.App == s.App && s.Start - last.End <= TimeSpan.FromSeconds(5))
+                list[^1] = last with { End = s.End > last.End ? s.End : last.End };
+            else list.Add(s);
+        }
+        return list;
     }
 
     static string DbPath => Path.Combine(Dir, "sundial.db");

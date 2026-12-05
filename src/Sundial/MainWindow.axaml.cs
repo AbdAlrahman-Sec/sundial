@@ -8,6 +8,7 @@ using Avalonia.Threading;
 namespace Sundial.App;
 
 public sealed record HourBar(double Height, string Tip, bool Dim = false);
+public sealed record LegendItem(string Name, IBrush Color, string Time);
 public sealed record AppRow(long Id, string Name, string Detail, bool IsOver, string Time, Bitmap? Icon, string Mono,
     double Used, double Limit, int? LimitMinutes, Thickness Separator);
 public sealed record AlertRow(string Title, string Detail, string Time, Geometry Icon, bool IsWarning, Thickness Separator);
@@ -34,6 +35,8 @@ public partial class MainWindow : Window
         BlocksPage.Open += Navigate;
         Breakdown.SeeSites += () => Navigate("sites");
         LimitButton.Changed += Reload;
+        Timeline.Hovered += s => TimelineNote.Text = s == null ? _timelineSpan
+            : $"{s.App} · {s.Start:HH:mm} – {s.End:HH:mm} · {Ui.Format(s.End - s.Start)}";
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
         _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (_page != "settings") Reload(); });
@@ -158,7 +161,22 @@ public partial class MainWindow : Window
             arrow == "" ? null : Geometry.Parse(arrow), hours, facts, apps, apps.Count > 0, alerts, alerts.Count > 0,
             alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
         DayBreakdown.Show(d.Apps, d.Sites ?? []);
+        ShowTimeline(d.Timeline ?? []);
         ShowSystem(today);
+    }
+
+    string _timelineSpan = "";
+
+    void ShowTimeline(List<Stretch> stretches)
+    {
+        TimelineCard.IsVisible = stretches.Count > 0;
+        Timeline.Show(stretches, _day);
+        _timelineSpan = stretches.Count == 0 ? "" : $"{stretches[0].Start:HH:mm} – {stretches.Max(s => s.End):HH:mm}";
+        TimelineNote.Text = _timelineSpan;
+        TimelineLegend.ItemsSource = stretches.GroupBy(s => s.Category)
+            .Select(g => (Name: g.Key, Time: g.Aggregate(TimeSpan.Zero, (t, s) => t + (s.End - s.Start))))
+            .OrderByDescending(c => c.Time)
+            .Select(c => new LegendItem(c.Name, Categories.ColorOf(c.Name), Ui.Format(c.Time))).ToList();
     }
 
     // The whole day's CPU, memory and GPU from the agent's samples. Today the big numbers stay live (Sample); other days show the average.

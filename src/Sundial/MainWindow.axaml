@@ -227,6 +227,31 @@
           </Grid>
         </Border>
 
+        <!-- Timeline: which app was in front when -->
+        <Border x:Name="TimelineCard" Classes="group" Padding="22,16,22,14">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Classes="caption" Text="TIMELINE" VerticalAlignment="Center" />
+              <TextBlock x:Name="TimelineNote" Grid.Column="1" Classes="muted" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
+            </Grid>
+            <local:Timeline x:Name="Timeline" Track="{DynamicResource Fill}" Labels="{DynamicResource Muted}" />
+            <ItemsControl x:Name="TimelineLegend">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:LegendItem">
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,18,0">
+                    <Ellipse Width="8" Height="8" Fill="{Binding Color}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" FontSize="12" />
+                    <TextBlock Classes="muted" Text="{Binding Time}" FontSize="12" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
         <Grid ColumnDefinitions="1.35*,22,*">
 
           <!-- Most used -->
