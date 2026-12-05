@@ -118,6 +118,7 @@ public sealed class Store : IDisposable
             );
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
+        try { Exec("ALTER TABLE limits ADD COLUMN block INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // 1 = block the app once its time is up
         MergeVersions();
         // Tables from before GPU per program: add the columns.
         try { Exec("ALTER TABLE program_hours ADD COLUMN gpu_sum REAL NOT NULL DEFAULT 0; ALTER TABLE program_hours ADD COLUMN gpu_peak REAL NOT NULL DEFAULT 0;"); }
@@ -154,7 +155,7 @@ public sealed class Store : IDisposable
             var target = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $k), -1)", ("$k", key));
             if (target < 0) { Exec("UPDATE apps SET path = $k WHERE id = $id", ("$k", key), ("$id", id)); continue; }
             Exec("UPDATE sessions SET app_id = $t WHERE app_id = $id", ("$t", target), ("$id", id));
-            Exec("INSERT OR IGNORE INTO limits (app_id, minutes) SELECT $t, minutes FROM limits WHERE app_id = $id", ("$t", target), ("$id", id));
+            Exec("INSERT OR IGNORE INTO limits (app_id, minutes, block) SELECT $t, minutes, block FROM limits WHERE app_id = $id", ("$t", target), ("$id", id));
             Exec("DELETE FROM limits WHERE app_id = $id", ("$id", id));
             Exec("DELETE FROM apps WHERE id = $id", ("$id", id));
         }
@@ -358,17 +359,17 @@ public sealed class Store : IDisposable
     }
 
     // Today's saved time and the limit for one app; null if it has no limit.
-    public (string Name, TimeSpan Used, TimeSpan Limit)? LimitStatus(string path)
+    public (string Name, TimeSpan Used, TimeSpan Limit, bool Block)? LimitStatus(string path)
     {
         using var c = Cmd("""
-            SELECT a.name, l.minutes,
+            SELECT a.name, l.minutes, l.block,
                    COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0)
             FROM apps a JOIN limits l ON l.app_id = a.id
             WHERE a.path = $p
             """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", Key(path))]);
         using var r = c.ExecuteReader();
         if (!r.Read()) return null;
-        return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(2)), TimeSpan.FromMinutes(r.GetInt64(1)));
+        return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(3)), TimeSpan.FromMinutes(r.GetInt64(1)), r.GetInt64(2) != 0);
     }
 
     // Daily limits per category, set on the Categories page. Reloaded once a minute.

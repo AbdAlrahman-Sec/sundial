@@ -24,6 +24,14 @@ public static class LimitRule
         _ => new("limit", $"Still on {app}", $"{Fmt(used)} today, {Fmt(used - limit)} over your {Fmt(limit)} limit."),
     };
 
+    // A limit set to block: once its time is up, the app is kept out of the front for the rest of the day.
+    // Never the shell or Windows itself, so blocking can't take the taskbar or desktop away.
+    public static bool ShouldBlock(TimeSpan used, TimeSpan limit, bool block, string path) =>
+        block && used >= limit && !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase);
+
+    public static Alert Blocked(string app, TimeSpan limit) =>
+        new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. To keep going, raise the limit or turn off blocking in Sundial.");
+
     public static string Fmt(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))}m";
 }

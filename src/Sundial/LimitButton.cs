@@ -45,6 +45,7 @@ public sealed class LimitButton : Button
         string? category = null;
         bool sync = false;
         var big = new TextBlock { FontSize = 26, FontWeight = FontWeight.SemiBold };
+        var block = new ToggleSwitch { OnContent = null, OffContent = null, VerticalAlignment = VerticalAlignment.Center };
         var slider = new Slider { Minimum = MinLimit, Maximum = MaxLimit, SmallChange = 5, LargeChange = 30, TickFrequency = 5, IsSnapToTickEnabled = true };
         var hours = new NumericUpDown { Minimum = 0, Maximum = MaxLimit / 60, Increment = 1, FormatString = "0", Width = 118 };
         var mins = new NumericUpDown { Minimum = 0, Maximum = 59, Increment = 5, FormatString = "0", Width = 118 };
@@ -72,7 +73,7 @@ public sealed class LimitButton : Button
             try
             {
                 if (category != null) Data.SetCategoryLimit(category, minutes);
-                else Data.SetLimit(target, minutes);
+                else Data.SetLimit(target, minutes, block.IsChecked == true);
             }
             catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: not saved, the editor stays open
             flyout.Hide();
@@ -86,6 +87,20 @@ public sealed class LimitButton : Button
             b.Click += (_, _) => Show(q);
             quick.Children.Add(b);
         }
+
+        // Apps only: a category spans many apps, so blocking stays per app.
+        AutomationProperties.SetName(block, "Block when time is up");
+        var blockText = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = "Block when time's up", FontWeight = FontWeight.Medium },
+                new TextBlock { Text = "Minimizes it whenever it's opened, until tomorrow.", Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+            },
+        };
+        var blockRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { blockText, block } };
+        Grid.SetColumn(block, 2);
 
         var remove = new Button { Classes = { "flat" }, Content = "Remove limit", HorizontalAlignment = HorizontalAlignment.Stretch };
         var set = new Button { Classes = { "primary" }, Content = "Set limit" };
@@ -106,7 +121,7 @@ public sealed class LimitButton : Button
         var panel = new StackPanel
         {
             Width = 244, Spacing = 10,
-            Children = { new TextBlock { Text = "DAILY LIMIT", Classes = { "caption" } }, big, slider, boxes, chips, buttons },
+            Children = { new TextBlock { Text = "DAILY LIMIT", Classes = { "caption" } }, big, slider, boxes, chips, blockRow, buttons },
         };
         panel.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Save(pending); };
         flyout.Content = panel;
@@ -116,6 +131,8 @@ public sealed class LimitButton : Button
             category = Category;
             Show(Minutes ?? 60);
             remove.IsEnabled = Minutes != null;
+            blockRow.IsVisible = category == null;
+            block.IsChecked = category == null && Minutes != null && Data.Blocks(target);
         };
         return flyout;
     }

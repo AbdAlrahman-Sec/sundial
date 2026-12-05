@@ -277,6 +277,7 @@ internal static unsafe class Program
         if (_today == DateTime.Today) return;
         _today = DateTime.Today;
         LimitStage.Clear();
+        BlockNoticeAt.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
         SendReview();
@@ -320,9 +321,22 @@ internal static unsafe class Program
         if (stage > LimitStage.GetValueOrDefault(app))
         {
             LimitStage[app] = stage;
-            Notify(LimitRule.Message(stage, st.Name, used, st.Limit));
+            if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, st.Limit)); // when blocking, the block notice says it
+        }
+        // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
+        if (LimitRule.ShouldBlock(used, st.Limit, st.Block, app) && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
+        {
+            ShowWindow(hwnd, 6); // SW_MINIMIZE
+            bool first = !BlockNoticeAt.ContainsKey(app);
+            if (first || now - BlockNoticeAt[app] >= TimeSpan.FromMinutes(1))
+            {
+                BlockNoticeAt[app] = now;
+                Notify(LimitRule.Blocked(st.Name, st.Limit), save: first); // the first goes in the alert history, the rest only show
+            }
         }
     }
+
+    static readonly Dictionary<string, DateTime> BlockNoticeAt = new(StringComparer.OrdinalIgnoreCase);
 
     // Like app limits, for a whole category: warn 5 minutes before, at the limit, then every 30 minutes over.
     static void CheckCategoryLimits()

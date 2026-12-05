@@ -476,17 +476,34 @@ public static class Data
     }
 
     // The agent picks the change up within a minute.
-    public static void SetLimit(long appId, int? minutes)
+    // block: once the time is up, the agent keeps the app minimized for the rest of the day.
+    public static void SetLimit(long appId, int? minutes, bool block = false)
     {
         using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = minutes is null
             ? "DELETE FROM limits WHERE app_id = $a"
-            : "INSERT INTO limits (app_id, minutes) VALUES ($a, $m) ON CONFLICT(app_id) DO UPDATE SET minutes = $m";
+            : "INSERT INTO limits (app_id, minutes, block) VALUES ($a, $m, $b) ON CONFLICT(app_id) DO UPDATE SET minutes = $m, block = $b";
         cmd.Parameters.AddWithValue("$a", appId);
         cmd.Parameters.AddWithValue("$m", (object?)minutes ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$b", block ? 1 : 0);
         cmd.ExecuteNonQuery();
+    }
+
+    // Whether an app's limit blocks it; false before the agent has added the column.
+    public static bool Blocks(long appId)
+    {
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return false;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT block FROM limits WHERE app_id = $a";
+            cmd.Parameters.AddWithValue("$a", appId);
+            return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L) != 0;
+        }
+        catch (SqliteException) { return false; }
     }
 
     // Adds the part of [start, end) that falls on the day to the per-hour minutes; returns those minutes.
