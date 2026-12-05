@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Sundial.App.WarnWindow"
+        Title="Sundial"
+        Width="380" SizeToContent="Height" CanResize="False"
+        Topmost="True" ShowActivated="False"
+        WindowStartupLocation="CenterScreen"
+        SystemDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="0"
+        Background="{DynamicResource Side}"
+        Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontSize="13">
+  <!-- ShowActivated off: appears on top without taking the keyboard from whatever is being typed. -->
+  <StackPanel Margin="20" Spacing="16">
+    <Grid ColumnDefinitions="Auto,14,*">
+      <Border Width="44" Height="44" CornerRadius="10" Background="{DynamicResource Fill}" VerticalAlignment="Top">
+        <Panel>
+          <TextBlock x:Name="Mono" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <Image x:Name="AppIcon" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        </Panel>
+      </Border>
+      <StackPanel Grid.Column="2" Spacing="4">
+        <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="Detail" Classes="muted" TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+    <Grid ColumnDefinitions="*,8,*">
+      <Button Classes="flat" Content="OK" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnOk" />
+      <Button Grid.Column="2" x:Name="More" Classes="primary" Content="15 more minutes" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Center" Click="OnMore" />
+    </Grid>
+  </StackPanel>
+</Window>

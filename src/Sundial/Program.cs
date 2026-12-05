@@ -7,23 +7,25 @@ namespace Sundial.App;
 
 internal static partial class Program
 {
-    public static bool StartWithPopup;
-    static EventWaitHandle _popup = null!, _dashboard = null!;
+    public static bool StartWithPopup, StartWithWarn;
+    static EventWaitHandle _popup = null!, _dashboard = null!, _warn = null!;
 
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
         StartWithPopup = args.Contains("--popup");
+        StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
 
         // One UI process at a time. It owns two named events; the agent (or a second launch) sets one to wake it,
         // which shows the popup or dashboard instantly instead of starting a new process.
         _popup = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Popup", out bool first);
         _dashboard = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Dashboard");
+        _warn = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Warn");
         if (!first)
         {
             AllowSetForegroundWindow(-1); // pass our right to take focus on to the running instance
-            (StartWithPopup ? _popup : _dashboard).Set();
+            (StartWithWarn ? _warn : StartWithPopup ? _popup : _dashboard).Set();
             return 0;
         }
 
@@ -39,11 +41,11 @@ internal static partial class Program
     // Called once the UI is up.
     public static void Listen() => new Thread(() =>
     {
-        WaitHandle[] wake = [_popup, _dashboard];
+        WaitHandle[] wake = [_popup, _dashboard, _warn];
         while (true)
         {
             int which = WaitHandle.WaitAny(wake);
-            Dispatcher.UIThread.Post(() => { if (which == 0) App.ShowPopup(); else App.ShowDashboard(); });
+            Dispatcher.UIThread.Post(() => { if (which == 0) App.ShowPopup(); else if (which == 1) App.ShowDashboard(); else App.ShowWarn(); });
         }
     }) { IsBackground = true, Name = "wake" }.Start();
 

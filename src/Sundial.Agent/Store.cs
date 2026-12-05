@@ -360,18 +360,18 @@ public sealed class Store : IDisposable
     }
 
     // Today's saved time and the limit for one app; null if it has no limit.
-    public (string Name, TimeSpan Used, TimeSpan Limit, bool Block, DateTime UnblockedUntil)? LimitStatus(string path)
+    public (string Name, TimeSpan Used, TimeSpan Limit, bool Block, DateTime UnblockedUntil, long Id)? LimitStatus(string path)
     {
         using var c = Cmd("""
             SELECT a.name, l.minutes, l.block, l.unblock_ms,
-                   COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0)
+                   COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0), a.id
             FROM apps a JOIN limits l ON l.app_id = a.id
             WHERE a.path = $p
             """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", Key(path))]);
         using var r = c.ExecuteReader();
         if (!r.Read()) return null;
         return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(4)), TimeSpan.FromMinutes(r.GetInt64(1)), r.GetInt64(2) != 0,
-            DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)).UtcDateTime);
+            DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)).UtcDateTime, r.GetInt64(5));
     }
 
     // Daily limits per category, set on the Categories page. Reloaded once a minute.

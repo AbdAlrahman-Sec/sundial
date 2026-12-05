@@ -16,6 +16,7 @@ public partial class App : Application
     static IClassicDesktopStyleApplicationLifetime? _desktop;
     static MainWindow? _main;
     static PopupWindow? _popupWindow;
+    static WarnWindow? _warnWindow;
     static DateTime _lastUse = DateTime.UtcNow;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -26,7 +27,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _desktop = desktop;
-            if (Program.StartWithPopup) ShowPopup(); else ShowDashboard();
+            if (Program.StartWithWarn) ShowWarn(); else if (Program.StartWithPopup) ShowPopup(); else ShowDashboard();
             Program.Listen();
             new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => ExitIfIdle()).Start();
         }
@@ -56,6 +57,16 @@ public partial class App : Application
         _popupWindow.Toggle();
     }
 
+    // Asked by the agent when a blocking app's time runs out.
+    public static void ShowWarn()
+    {
+        _warnWindow?.Close();
+        _warnWindow = WarnWindow.FromAgent();
+        if (_warnWindow == null) return;
+        _warnWindow.Closed += (_, _) => { _warnWindow = null; Touch(); };
+        _warnWindow.Show();
+    }
+
     // Stops tracking (the agent saves its last minute first) and closes the UI.
     public static void QuitAll()
     {
@@ -67,7 +78,7 @@ public partial class App : Application
 
     static void ExitIfIdle()
     {
-        bool inUse = _main != null || _popupWindow?.IsVisible == true;
+        bool inUse = _main != null || _popupWindow?.IsVisible == true || _warnWindow != null;
         if (inUse) Touch();
         else if (DateTime.UtcNow - _lastUse > StayWarm) _desktop?.Shutdown();
     }

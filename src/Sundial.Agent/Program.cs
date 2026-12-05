@@ -161,11 +161,11 @@ internal static unsafe class Program
                     return 0;
                 case WM_TRAY:
                     var ev = (uint)(lParam & 0xFFFF);
-                    if (ev == WM_LBUTTONUP) OpenUi(popup: false);
+                    if (ev == WM_LBUTTONUP) OpenUi("dashboard");
                     // Left-click opens the app, right-click the popup; Shift+right-click keeps the plain menu as a fallback.
                     if (ev == WM_RBUTTONUP)
-                        if (GetKeyState(VK_SHIFT) < 0) ShowMenu(); else OpenUi(popup: true);
-                    if (ev == NIN_BALLOONUSERCLICK) OpenUi(popup: false);
+                        if (GetKeyState(VK_SHIFT) < 0) ShowMenu(); else OpenUi("popup");
+                    if (ev == NIN_BALLOONUSERCLICK) OpenUi("dashboard");
                     return 0;
                 case WM_WTSSESSION_CHANGE:
                     if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); }
@@ -329,7 +329,7 @@ internal static unsafe class Program
         // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
         // Read every tick, so "15 more minutes" on the Blocks page takes effect at once.
         var (warn, block) = Grace.Step(app, LimitRule.ShouldBlock(used, st.Limit, st.Block && DateTime.UtcNow >= st.UnblockedUntil, app), now);
-        if (warn) Notify(LimitRule.BlockSoon(st.Name, BlockGrace.Length));
+        if (warn) Notify(LimitRule.BlockSoon(st.Name, BlockGrace.Length), toast: !ShowWarning(st.Id, DateTime.UtcNow + BlockGrace.Length));
         if (block && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
         {
             ShowWindow(hwnd, 6); // SW_MINIMIZE
@@ -369,12 +369,13 @@ internal static unsafe class Program
         }
     }
 
-    static bool Notify(Alert a, bool save = true)
+    static bool Notify(Alert a, bool save = true, bool toast = true)
     {
         if (save && _settings.GetValueOrDefault("alert." + a.Kind) == "0") return false; // turned off in Settings
         if (save)
             try { _store.AddAlert(a.Kind, a.Title, a.Detail); }
             catch (SqliteException e) { Log(e); }
+        if (!toast) return true;
 
         if (_bigIcon == 0)
         {
@@ -635,7 +636,7 @@ internal static unsafe class Program
         var cmd = (nuint)TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, p.X, p.Y, 0, _hwnd, 0);
         DestroyMenu(menu);
 
-        if (cmd == CmdOpen) OpenUi(popup: false);
+        if (cmd == CmdOpen) OpenUi("dashboard");
         else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); SiteTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
         else if (cmd == CmdFolder) Process.Start("explorer.exe", _dataDir)?.Dispose();
         else if (cmd == CmdQuit) DestroyWindow(_hwnd);
@@ -643,18 +644,33 @@ internal static unsafe class Program
 
     // The UI (popup and dashboard) is a separate process that only runs while it is in use.
     // If it is already running, a named event wakes it, which is much faster than starting it.
-    static void OpenUi(bool popup)
+    // page: "popup", "dashboard" or "warn". False if the UI could not be reached.
+    static bool OpenUi(string page)
     {
         Flush(); // so it shows the last minute too
         AllowSetForegroundWindow(-1); // let the UI process take focus; we have the right from the tray click
-        if (EventWaitHandle.TryOpenExisting(popup ? @"Local\Sundial.App.Popup" : @"Local\Sundial.App.Dashboard", out var wake))
+        var name = page switch { "popup" => "Popup", "warn" => "Warn", _ => "Dashboard" };
+        if (EventWaitHandle.TryOpenExisting(@"Local\Sundial.App." + name, out var wake))
         {
             using (wake) wake.Set();
-            return;
+            return true;
         }
         var exe = Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
-        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe, popup ? "--popup" : "") { UseShellExecute = false })?.Dispose();
-        else Log(new FileNotFoundException("Sundial.exe not found next to the agent", exe));
+        if (File.Exists(exe))
+        {
+            Process.Start(new ProcessStartInfo(exe, page == "dashboard" ? "" : "--" + page) { UseShellExecute = false })?.Dispose();
+            return true;
+        }
+        Log(new FileNotFoundException("Sundial.exe not found next to the agent", exe));
+        return false;
+    }
+
+    // Time's up: a small window with "15 more minutes", so the block doesn't land unannounced in the middle of work.
+    static bool ShowWarning(long appId, DateTime blockAtUtc)
+    {
+        try { _store.SaveSetting("block_warn", $"{appId}\t{new DateTimeOffset(blockAtUtc).ToUnixTimeMilliseconds()}"); }
+        catch (SqliteException e) { Log(e); return false; }
+        return OpenUi("warn");
     }
 
     static string Format(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
