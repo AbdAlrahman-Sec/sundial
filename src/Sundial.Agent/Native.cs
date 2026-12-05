@@ -134,6 +134,7 @@ internal static unsafe partial class Native
 
     [LibraryImport("kernel32.dll")] public static partial nint OpenProcess(uint access, int inherit, uint pid);
     [LibraryImport("kernel32.dll")] public static partial int CloseHandle(nint h);
+    [LibraryImport("kernel32.dll")] public static partial int ProcessIdToSessionId(uint pid, out uint session);
     [LibraryImport("kernel32.dll")] public static partial int QueryFullProcessImageNameW(nint process, uint flags, char* name, uint* size);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
 

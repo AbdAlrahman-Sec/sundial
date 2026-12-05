@@ -125,6 +125,8 @@ internal static class SelfTest
             Check(ReviewRule.Message(TimeSpan.FromHours(31), TimeSpan.FromHours(35)) is { Detail: var rv } && rv.StartsWith("31h 00m on the PC last week, 4h 00m less")
                   && ReviewRule.Message(TimeSpan.FromMinutes(20), TimeSpan.FromHours(30)) == null
                   && ReviewRule.Message(TimeSpan.FromHours(10), TimeSpan.Zero)!.Value.Detail == "10h 00m on the PC last week. Open Sundial to see what changed.", "weekly review");
+            Check(Program.TrayPath(@"{6D809377-6AF0-444B-8957-A3773F02200E}\NordVPN\NordVPN.exe") == Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\NordVPN\NordVPN.exe"
+                  && Program.TrayPath(@"C:\x\a.exe") == @"C:\x\a.exe" && Program.TrayPath(@"{00000000-0000-0000-0000-000000000000}\a.exe") == null, "tray paths");
 
             // Sites from browser titles: the site name only.
             foreach (var (title, site) in new (string, string?)[]

@@ -123,7 +123,8 @@ public partial class AppsPage : UserControl
         {
             // Any time at all counts as used: a few seconds in Burp is still Burp used today.
             used = found.Where(a => Period(a) > TimeSpan.Zero).OrderByDescending(Period).ToList();
-            idle = found.Where(a => Period(a) <= TimeSpan.Zero).OrderByDescending(a => a.LastUsed).ToList();
+            // Running in the background today first (tray apps never brought to the front), then by when last used.
+            idle = found.Where(a => Period(a) <= TimeSpan.Zero).OrderByDescending(a => a.OpenToday > TimeSpan.Zero).ThenByDescending(a => a.LastUsed).ToList();
         }
         // One scale per list: the busiest app in the chosen period (or all time, sorted by name), limits included.
         var max = used.Select(a => Math.Max((_sort == "name" ? a.All : Period(a)).TotalMinutes, _sort == "today" ? a.LimitMinutes ?? 0 : 0))
@@ -133,7 +134,8 @@ public partial class AppsPage : UserControl
         {
             var limit = a.LimitMinutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
             bool over = limit is { } l && a.Today > l;
-            var last = a.LastUsed.Year < 2000 ? (_sites ? "Never visited" : "Never used") : $"{(_sites ? "Visited" : "Last used")} {Ui.Ago(a.LastUsed)}";
+            var last = a.LastUsed.Year >= 2000 ? $"{(_sites ? "Visited" : "Last used")} {Ui.Ago(a.LastUsed)}"
+                : _sites ? "Never visited" : a.OpenToday > TimeSpan.Zero ? "Running in the background" : "Never used";
             var detail = limit is not { } lim ? last
                 : over ? $"{Ui.Format(a.Today - lim)} over the {Ui.Format(lim)} limit"
                 : $"Limit {Ui.Format(lim)} · {last}";

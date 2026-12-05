@@ -86,7 +86,7 @@ internal static unsafe class Program
         {
             using (var st = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial", "sundial.db"), p => (p, null)))
                 _appsByExe = st.AppsByExe();
-            foreach (var path in OpenApps(new ProcessSampler().Sample(DateTime.UtcNow).Select(p => p.Name)).Select(Store.Key).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var path in OpenApps(Sampler.Sample(DateTime.UtcNow).Select(p => p.Name)).Select(Store.Key).Distinct(StringComparer.OrdinalIgnoreCase))
                 Console.WriteLine(path);
             return 0;
         }
@@ -430,6 +430,7 @@ internal static unsafe class Program
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
             _categoryLimits = _store.CategoryLimits();
             _appsByExe = _store.AppsByExe();
+            _trayExes = TrayExes();
             ApplySettings();
             if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
             if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage, _watch.Limits))
@@ -461,6 +462,49 @@ internal static unsafe class Program
             if (ProcessIdOf(hwnd) != self && AppOf(hwnd) is { } path) yield return path;
         foreach (var name in processes)
             if (_appsByExe.TryGetValue(name, out var path)) yield return path;
+        // Tray apps, even ones never opened: running in this session and listed by Windows as having a tray icon.
+        ProcessIdToSessionId(self, out var session);
+        foreach (var (pid, name) in Sampler.Names)
+            if (_trayExes.Contains(Path.GetFileName(name)) && ProcessIdToSessionId((uint)pid, out var s) != 0 && s == session
+                && ExePath((uint)pid) is { } path && _trayExes.Contains(Store.Key(path)))
+                yield return path;
+    }
+
+    static HashSet<string> _trayExes = TrayExes();
+
+    // Every program that has ever put an icon in the tray (Windows 11 keeps them per user): each one's file name,
+    // for a cheap first check, and its full path with versions wildcarded the way the apps table keys them.
+    public static HashSet<string> TrayExes()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
+        foreach (var sub in key?.GetSubKeyNames() ?? [])
+        {
+            using var k = key!.OpenSubKey(sub);
+            if (k?.GetValue("ExecutablePath") is not string p || TrayPath(p) is not { } full) continue;
+            var exe = Path.GetFileName(full);
+            if (exe is "" or "explorer.exe" or "Sundial.Agent.exe" or "Sundial.exe") continue; // the shell always runs; we don't count ourselves
+            set.Add(exe);
+            set.Add(Store.Key(full));
+        }
+        return set;
+    }
+
+    // Paths there may start with a known-folder id instead of the folder.
+    public static string? TrayPath(string p)
+    {
+        if (!p.StartsWith('{')) return p;
+        int end = p.IndexOf('}');
+        if (end < 0) return null;
+        var folder = p[1..end].ToUpperInvariant() switch
+        {
+            "6D809377-6AF0-444B-8957-A3773F02200E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            "1AC14E77-02E7-4E5D-B744-2EB1AE5198B7" => Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "F38BF404-1D43-42F2-9305-67DE0B28FC23" => Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            _ => null,
+        };
+        return folder == null ? null : folder + p[(end + 1)..];
     }
 
     static string? AppOf(nint hwnd)
