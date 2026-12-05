@@ -10,6 +10,7 @@
         <ColorPaletteResources x:Key="Dark" Accent="#DDA63F" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 
     <!-- Sidebar items -->
     <Style Selector="Button.nav">

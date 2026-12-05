@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -10,7 +11,10 @@ using Avalonia.Media.Immutable;
 namespace Sundial.App;
 
 public sealed record CategoryRow(string Name, IBrush Color, IBrush Tint, string Detail, bool IsOver, string Today, string Week,
-    double Used, double LimitAt, int? Limit, bool IsCustom, Thickness Separator);
+    double Used, double LimitAt, int? Limit, bool IsCustom, Thickness Separator)
+{
+    public string EditTip => IsCustom ? "Rename or recolor" : "Change color";
+}
 public sealed record CategoriesView(string Subtitle, List<CategoryRow> Rows);
 
 // Time per category, a daily limit for each, and the user's own categories.
@@ -22,7 +26,6 @@ public partial class CategoriesPage : UserControl
     public CategoriesPage()
     {
         InitializeComponent();
-        NewButton.Flyout = NewEditor();
     }
 
     public void Load()
@@ -97,33 +100,78 @@ public partial class CategoriesPage : UserControl
         flyout.ShowAt(b);
     }
 
-    // The new-category editor: a name and a color.
-    Flyout NewEditor()
+    void OnNew(object? sender, RoutedEventArgs e) => ShowEditor(NewButton, null);
+
+    void OnEdit(object? sender, RoutedEventArgs e)
     {
+        if (sender is Button { DataContext: CategoryRow row } b) ShowEditor(b, row);
+    }
+
+    // One editor for a new category and an existing one: a name (built-in names stay), then any color:
+    // quick swatches, a saturation/brightness square with a dot, a hue slider, and an exact hex value.
+    void ShowEditor(Control anchor, CategoryRow? row)
+    {
+        bool builtin = row is { IsCustom: false };
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        var name = new TextBox { Watermark = "Name, like Study or Work", MaxLength = 24 };
+        var name = new TextBox { Watermark = "Name, like Study or Work", MaxLength = 24, Text = row?.Name ?? "", IsEnabled = !builtin };
         AutomationProperties.SetName(name, "Category name");
         var error = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap };
         error.Bind(TextBlock.ForegroundProperty, error.GetResourceObservable("Alert"));
-        string color = CategoryRules.Palette[0];
+
+        var spectrum = new ColorSpectrum { Components = ColorSpectrumComponents.SaturationValue, Shape = ColorSpectrumShape.Box, Height = 150, CornerRadius = new CornerRadius(8) };
+        var hue = new ColorSlider { ColorModel = ColorModel.Hsva, ColorComponent = ColorComponent.Component1, IsPerceptive = true, IsAlphaVisible = false, Height = 22, Margin = new Thickness(0, 2, 0, 0) };
+        var hex = new TextBox { Width = 110, MaxLength = 7 };
+        var preview = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14) };
+        AutomationProperties.SetName(spectrum, "Saturation and brightness");
+        AutomationProperties.SetName(hue, "Hue");
+        AutomationProperties.SetName(hex, "Hex color");
+
         var swatches = new WrapPanel();
-        foreach (var hex in CategoryRules.Palette)
+        HsvColor current = default;
+        bool sync = false;
+        // Every way of picking a color ends here, and keeps the others in step.
+        void Pick(HsvColor c, object? from)
         {
-            var s = new Button { Classes = { "swatch" }, Margin = new Thickness(0, 0, 6, 6), Tag = hex, Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Categories.Brush(hex) } };
-            AutomationProperties.SetName(s, "Color " + hex);
-            s.Click += (_, _) => { color = hex; Mark(); };
+            if (sync) return;
+            sync = true;
+            current = c;
+            var rgb = c.ToRgb();
+            if (from != spectrum) spectrum.HsvColor = c;
+            if (from != hue) hue.HsvColor = c;
+            if (from != hex) hex.Text = $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}";
+            preview.Background = new ImmutableSolidColorBrush(rgb);
+            foreach (var s in swatches.Children.OfType<Button>()) s.Classes.Set("on", Color.Parse((string)s.Tag!) == rgb);
+            sync = false;
+        }
+        spectrum.ColorChanged += (_, e) => Pick(spectrum.HsvColor, spectrum);
+        hue.ColorChanged += (_, e) => Pick(hue.HsvColor, hue);
+        hex.TextChanged += (_, _) => { if (Color.TryParse(hex.Text?.Trim(), out var c) && hex.Text!.Trim().Length == 7) Pick(c.ToHsv(), hex); };
+
+        // Quick picks: the suggested colors, then the built-in ones.
+        foreach (var h in CategoryRules.Palette.Concat(CategoryRules.Builtin.Select(b => b.Color)).Distinct())
+        {
+            var s = new Button { Classes = { "swatch" }, Margin = new Thickness(0, 0, 6, 6), Tag = h, Content = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Categories.Brush(h) } };
+            AutomationProperties.SetName(s, "Color " + h);
+            s.Click += (_, _) => Pick(Color.Parse(h).ToHsv(), s);
             swatches.Children.Add(s);
         }
-        void Mark() { foreach (var c in swatches.Children.OfType<Button>()) c.Classes.Set("on", (string?)c.Tag == color); }
 
-        void Create()
+        void Save()
         {
-            var n = name.Text?.Trim() ?? "";
+            var n = builtin ? row!.Name : name.Text?.Trim() ?? "";
+            var rgb = current.ToRgb();
+            var color = $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}";
             string? problem = n.Length == 0 ? "Give it a name."
-                : n.Equals(Categories.Hidden, StringComparison.OrdinalIgnoreCase) || Categories.All.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase))
+                : !builtin && !n.Equals(row?.Name, StringComparison.OrdinalIgnoreCase)
+                  && (n.Equals(Categories.Hidden, StringComparison.OrdinalIgnoreCase) || Categories.All.Any(c => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
                     ? $"There is already a category called “{n}”." : null;
             if (problem == null)
-                try { Data.AddCategory(n, color); }
+                try
+                {
+                    if (row == null) Data.AddCategory(n, color);
+                    else if (builtin) Data.SetBuiltinColor(n, color);
+                    else Data.RenameCategory(row.Name, n, color);
+                }
                 catch (Microsoft.Data.Sqlite.SqliteException) { problem = "Couldn't save just now. Try again."; }
             error.Text = problem;
             error.IsVisible = problem != null;
@@ -132,31 +180,46 @@ public partial class CategoriesPage : UserControl
             Load();
         }
 
-        var create = new Button { Classes = { "primary" }, Content = "Create" };
+        var save = new Button { Classes = { "primary" }, Content = row == null ? "Create" : "Save" };
         var cancel = new Button { Classes = { "flat" }, Content = "Cancel" };
-        create.Click += (_, _) => Create();
+        save.Click += (_, _) => Save();
         cancel.Click += (_, _) => flyout.Hide();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } };
+        var footer = new Grid { ColumnDefinitions = new("*,Auto"), Children = { buttons } };
+        Grid.SetColumn(buttons, 1);
+        if (builtin && Categories.IsRecolored(row!.Name))
+        {
+            var reset = new Button { Classes = { "link" }, Content = "Default color", VerticalAlignment = VerticalAlignment.Center };
+            reset.Click += (_, _) =>
+            {
+                try { Data.SetBuiltinColor(row.Name, null); } catch (Microsoft.Data.Sqlite.SqliteException) { return; }
+                flyout.Hide();
+                Load();
+            };
+            footer.Children.Add(reset);
+        }
+
         var panel = new StackPanel
         {
-            Width = 260, Spacing = 10,
+            Width = 280, Spacing = 10,
             Children =
             {
-                new TextBlock { Text = "NEW CATEGORY", Classes = { "caption" } }, name,
-                new TextBlock { Text = "COLOR", Classes = { "caption" } }, swatches, error,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, create } },
+                new TextBlock { Text = row == null ? "NEW CATEGORY" : builtin ? row.Name.ToUpperInvariant() : "EDIT CATEGORY", Classes = { "caption" } },
+                name,
+                new TextBlock { Text = "COLOR", Classes = { "caption" } }, swatches, spectrum, hue,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { preview, hex } },
+                error, footer,
             },
         };
-        panel.KeyDown += (_, e) => { if (e.Key == Key.Enter) Create(); };
+        if (builtin) panel.Children.Remove(name);
+        panel.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); };
         flyout.Content = panel;
-        flyout.Opening += (_, _) =>
-        {
-            name.Text = "";
-            error.IsVisible = false;
-            // The first color no category uses yet.
-            color = CategoryRules.Palette.FirstOrDefault(p => !Categories.All.Any(c => ((ISolidColorBrush)c.Color).Color == Color.Parse(p))) ?? CategoryRules.Palette[0];
-            Mark();
-        };
-        flyout.Opened += (_, _) => name.Focus();
-        return flyout;
+
+        // A new category starts on the first suggested color no category uses yet.
+        var start = row != null ? Categories.Hex(row.Color)
+            : CategoryRules.Palette.FirstOrDefault(p => !Categories.All.Any(c => Categories.Hex(c.Color).Equals(p, StringComparison.OrdinalIgnoreCase))) ?? CategoryRules.Palette[0];
+        Pick(Color.Parse(start).ToHsv(), null);
+        if (!builtin) flyout.Opened += (_, _) => { name.Focus(); name.SelectAll(); };
+        flyout.ShowAt(anchor);
     }
 }

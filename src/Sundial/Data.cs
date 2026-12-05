@@ -259,19 +259,23 @@ public static class Data
         return d;
     }
 
-    // The user's own categories, so every page that names categories knows them.
+    // The user's own categories and colors, so every page that names categories knows them.
     static void LoadCustom(SqliteConnection db)
     {
         var list = new List<(string, string)>();
+        var colors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var cmd = db.CreateCommand();
             cmd.CommandText = "SELECT name, color FROM custom_categories ORDER BY rowid";
-            using var r = cmd.ExecuteReader();
-            while (r.Read()) list.Add((r.GetString(0), r.GetString(1)));
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) list.Add((r.GetString(0), r.GetString(1)));
+            cmd.CommandText = "SELECT name, color FROM category_colors";
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) colors[r.GetString(0)] = r.GetString(1);
         }
-        catch (SqliteException) { return; } // older agent without the table yet
-        Categories.SetCustom(list);
+        catch (SqliteException) { } // older tables missing: what was read so far
+        Categories.SetCustom(list, colors);
     }
 
     public static Dictionary<string, int> CategoryLimits()
@@ -295,6 +299,7 @@ public static class Data
         CREATE TABLE IF NOT EXISTS custom_categories (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS category_limits (name TEXT PRIMARY KEY COLLATE NOCASE, minutes INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS categories (key TEXT PRIMARY KEY, category TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS category_colors (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL);
         """;
 
     // The agent picks the change up within a minute.
@@ -306,6 +311,23 @@ public static class Data
 
     public static void AddCategory(string name, string color) =>
         Write(CategoryTables + "INSERT INTO custom_categories (name, color) VALUES ($n, $c);", ("$n", name), ("$c", color));
+
+    // A custom category keeps its apps, websites and limit under the new name (one transaction).
+    public static void RenameCategory(string from, string to, string color) =>
+        Write(CategoryTables + """
+            BEGIN;
+            UPDATE custom_categories SET name = $to, color = $c WHERE name = $from;
+            UPDATE categories SET category = $to WHERE category = $from COLLATE NOCASE;
+            UPDATE category_limits SET name = $to WHERE name = $from;
+            COMMIT;
+            """, ("$from", from), ("$to", to), ("$c", color));
+
+    // A built-in category's color; null goes back to the default.
+    public static void SetBuiltinColor(string name, string? color) =>
+        Write(CategoryTables + (color is null
+            ? "DELETE FROM category_colors WHERE name = $n;"
+            : "INSERT INTO category_colors (name, color) VALUES ($n, $c) ON CONFLICT(name) DO UPDATE SET color = $c;"),
+            ("$n", name), ("$c", (object?)color ?? DBNull.Value));
 
     // Its apps and websites go back to their usual category; its limit goes too.
     public static void DeleteCategory(string name) =>

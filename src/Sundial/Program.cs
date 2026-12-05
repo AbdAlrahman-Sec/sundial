@@ -77,6 +77,12 @@ internal static class SelfTest
         ok &= Categories.ForApp(@"C:\x\Anki.exe", "Anki", study) == "Study" && Categories.All[^1].Name == "Other" && Categories.IsCustom("study");
         Categories.SetCustom([]);
         ok &= Categories.ForApp(@"C:\x\Anki.exe", "Anki", study) == "Other";
+        // A built-in category given its own color keeps its name and place.
+        Categories.SetCustom([], new Dictionary<string, string> { ["Games"] = "#123456" });
+        ok &= Categories.Hex(Categories.ColorOf("games")) == "#123456" && Categories.IsRecolored("Games") && !Categories.IsCustom("Games")
+              && Categories.All.Count == CategoryRules.Builtin.Length;
+        Categories.SetCustom([]);
+        ok &= !Categories.IsRecolored("Games") && Categories.Hex(Categories.ColorOf("Games")) != "#123456";
         var split = Categories.Split(
             [new AppUsage(1, "Zen", null, TimeSpan.FromMinutes(60), null, "Other", true), new AppUsage(2, "Code", null, TimeSpan.FromMinutes(30), null, "Productivity")],
             [new SiteUsage("YouTube", TimeSpan.FromMinutes(40), "Entertainment")]);
