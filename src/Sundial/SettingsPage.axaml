@@ -125,6 +125,30 @@
                 <ToggleSwitch Grid.Column="4" Tag="memory" IsCheckedChanged="OnAlert" />
               </Grid>
             </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconTemp" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Running hot" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="CPU at 90°C, GPU at 85°C or a drive at 70°C for 5 minutes." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="temp" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="30,12,*,16,Auto">
+                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+                  <Path x:Name="IconReview" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Weekly review" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="On the first day of the week: last week's screen time against the week before." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="4" Tag="review" IsCheckedChanged="OnAlert" />
+              </Grid>
+            </Border>
           </StackPanel>
         </Border>
       </StackPanel>
@@ -152,6 +176,7 @@
       <StackPanel>
         <TextBlock Classes="h2" Text="Data" />
         <Border Classes="group" Padding="16,0">
+          <StackPanel>
           <Border Classes="row">
             <Grid ColumnDefinitions="*,16,Auto">
               <StackPanel VerticalAlignment="Center">
@@ -161,6 +186,34 @@
               <Button Grid.Column="2" Classes="flat" Content="Show folder" Padding="14,0" Click="OnFolder" />
             </Grid>
           </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Keep system history" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="CPU, memory, GPU and temperatures. App and website time is always kept." />
+              </StackPanel>
+              <Border Grid.Column="2" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
+                <StackPanel x:Name="History" Orientation="Horizontal">
+                  <Button Classes="pill" Content="30 days" Tag="30" Click="OnHistory" />
+                  <Button Classes="pill" Content="90 days" Tag="90" Click="OnHistory" />
+                  <Button Classes="pill" Content="1 year" Tag="365" Click="OnHistory" />
+                  <Button Classes="pill" Content="Forever" Tag="0" Click="OnHistory" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto,8,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Export and back up" />
+                <TextBlock x:Name="ExportText" Classes="muted" TextWrapping="Wrap"
+                           Text="Export every app and website session as CSV, or save a copy of all your data." />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="flat" Content="Export CSV" Padding="14,0" Click="OnExport" />
+              <Button Grid.Column="4" Classes="flat" Content="Back up" Padding="14,0" Click="OnBackup" />
+            </Grid>
+          </Border>
+          </StackPanel>
         </Border>
         <TextBlock x:Name="Version" Classes="muted" Margin="4,10,0,0" />
       </StackPanel>

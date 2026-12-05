@@ -10,9 +10,11 @@ public sealed record WeekDay(DateTime Date, string Name, string Time, double Hei
 public sealed record MiniBar(double Height, string Tip, bool Dim);
 public sealed record WeekApp(string Name, string Detail, string Time, Bitmap? Icon, string Mono, List<MiniBar> Days, Thickness Separator);
 public sealed record Fact(string Label, string Value, Thickness Separator);
+public sealed record ReviewRow(string Title, string Detail, string Value, Thickness Separator);
 public sealed record WeekView(string RangeLabel, string Title, string Total, string? Compare, Geometry? CompareArrow,
     List<WeekDay> Days, bool ShowAverage, Thickness AverageAt, string AverageLabel,
-    List<WeekApp> Apps, bool HasApps, List<Fact> Facts, bool CanGoNext);
+    List<WeekApp> Apps, bool HasApps, List<Fact> Facts, bool CanGoNext,
+    List<ReviewRow> Changes, List<ReviewRow> FocusRows, bool HasReview, string ChangesTitle);
 
 public partial class WeekPage : UserControl
 {
@@ -97,12 +99,35 @@ public partial class WeekPage : UserControl
         facts.Add(("Apps used", d.Apps.Count.ToString()));
         facts.Add(("Last week", Ui.Format(prevTotal)));
 
+        // The review: which apps moved most against last week (the same days so far), and how focused the week was.
+        var prevApps = (daysSoFar < 7 ? Data.LoadRange(_start.AddDays(-7), daysSoFar).Apps : prev.Apps).ToDictionary(a => a.Id, a => a.Time);
+        var changes = d.Apps.Select(a => (a.Name, Now: a.Time, Before: prevApps.GetValueOrDefault(a.Id)))
+            .Concat(prev.Apps.Where(p => !d.Apps.Any(a => a.Id == p.Id)).Select(p => (p.Name, Now: TimeSpan.Zero, Before: prevApps.GetValueOrDefault(p.Id))))
+            .Where(c => (c.Now - c.Before).Duration() >= TimeSpan.FromMinutes(15))
+            .OrderByDescending(c => (c.Now - c.Before).Duration()).Take(4)
+            .Select((c, i) => new ReviewRow(c.Name, $"{Ui.Format(c.Before)} → {Ui.Format(c.Now)}",
+                $"{(c.Now >= c.Before ? "+" : "−")}{Ui.Format((c.Now - c.Before).Duration())}", new Thickness(0, i == 0 ? 0 : 0.5, 0, 0)))
+            .ToList();
+        var focus = Data.Focus(_start, _start.AddDays(7));
+        var prevFocus = Data.Focus(_start.AddDays(-7), _start.AddDays(-7 + daysSoFar));
+        var focusRows = new List<(string, string, string)>();
+        if (focus.LongestApp != null)
+            focusRows.Add(("Longest stretch", $"{focus.LongestApp} · {focus.LongestAt:dddd HH:mm}", Ui.Format(focus.Longest)));
+        if (total >= TimeSpan.FromHours(1))
+            focusRows.Add(("App switches", prevFocus.SwitchesPerHour > 0 ? $"{prevFocus.SwitchesPerHour:0} an hour the week before" : "Moving from one app to another",
+                $"{focus.SwitchesPerHour:0} an hour"));
+        if (focus.BestHour is { } h)
+            focusRows.Add(("Calmest hour", "When you switch apps the least", $"{h:00}:00 – {(h + 1) % 24:00}:00"));
+        var focusList = focusRows.Select((f, i) => new ReviewRow(f.Item1, f.Item2, f.Item3, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+
         var end = _start.AddDays(6);
         var title = current ? "This week" : _start == thisWeek.AddDays(-7) ? "Last week" : $"Week of {_start:d MMMM}";
         var range = _start.Month == end.Month ? $"{_start:%d}–{end:d MMMM yyyy}" : $"{_start:d MMM} – {end:d MMM yyyy}";
         DataContext = new WeekView(range, title, Ui.Format(total), compare, arrow == "" ? null : Geometry.Parse(arrow),
             days, avg > TimeSpan.Zero, new Thickness(0, avgY, 0, 0), $"avg {Ui.Format(avg)}",
-            apps, apps.Count > 0, facts.Select(f => new Fact(f.Item1, f.Item2, default)).ToList(), _start < thisWeek);
+            apps, apps.Count > 0, facts.Select(f => new Fact(f.Item1, f.Item2, default)).ToList(), _start < thisWeek,
+            changes, focusList, total >= TimeSpan.FromMinutes(30) && (changes.Count > 0 || focusList.Count > 0),
+            daysSoFar < 7 ? "Changes against last week, same days" : "Changes against last week");
         WeekBreakdown.Show(d.Apps, d.Sites);
     }
 

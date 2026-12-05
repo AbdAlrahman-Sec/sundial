@@ -115,6 +115,17 @@ internal static class SelfTest
                   && Temps.PickCpu([("Core (Tctl/Tdie)", 55), ("CCD1 (Tdie)", 50)]) == 55
                   && Temps.PickCpu([("CPU Core #1", 48), ("CPU Core #2", 52)]) == 52, "cpu temperature pick");
 
+            var hot = new TempWatch();
+            var tt = new DateTime(2026, 3, 10, 12, 0, 0);
+            List<(string, string, double)> gpuHot = [("gpu", "RTX", 88), ("drive", "SSD", 50)];
+            Check(hot.Sample(gpuHot, tt).Count == 0 && hot.Sample(gpuHot, tt.AddMinutes(5)) is [{ Kind: "temp", Title: "GPU is running hot" }]
+                  && hot.Sample(gpuHot, tt.AddMinutes(30)).Count == 0                                       // quiet
+                  && hot.Sample([("gpu", "RTX", 60)], tt.AddHours(3)).Count == 0 && hot.Sample(gpuHot, tt.AddHours(3.05)).Count == 0, // cooled: starts over
+                  "temperature alerts");
+            Check(ReviewRule.Message(TimeSpan.FromHours(31), TimeSpan.FromHours(35)) is { Detail: var rv } && rv.StartsWith("31h 00m on the PC last week, 4h 00m less")
+                  && ReviewRule.Message(TimeSpan.FromMinutes(20), TimeSpan.FromHours(30)) == null
+                  && ReviewRule.Message(TimeSpan.FromHours(10), TimeSpan.Zero)!.Value.Detail == "10h 00m on the PC last week. Open Sundial to see what changed.", "weekly review");
+
             // Sites from browser titles: the site name only.
             foreach (var (title, site) in new (string, string?)[]
             {

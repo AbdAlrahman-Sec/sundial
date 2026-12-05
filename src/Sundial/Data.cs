@@ -15,6 +15,8 @@ public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu);
 public sealed record ProgramUse(string Name, string? IconFile, string Exe, bool IsWindows, double CpuAvg, double CpuPeak, double MemAvg, long MemPeak,
     double GpuAvg = 0, double GpuPeak = 0);
 public sealed record TempSensor(string Kind, string Name, double Latest, DateTime LatestAt, SysSummary Summary, List<(TimeSpan At, double C)> Points);
+// How the time was spent, not just how much: switches between apps, the longest stretch in one app, the calmest hour.
+public sealed record FocusStats(int Switches, double SwitchesPerHour, TimeSpan Longest, string? LongestApp, DateTime? LongestAt, int? BestHour);
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
@@ -102,6 +104,43 @@ public static class Data
         db.Open();
         return db;
     }
+
+    // A copy of the whole database, safe while the agent writes (SQLite's online backup).
+    public static void Backup(string file)
+    {
+        using var db = OpenRead() ?? throw new FileNotFoundException("No data yet.");
+        using var to = new SqliteConnection($"Data Source={file};Pooling=False");
+        db.BackupDatabase(to);
+    }
+
+    // Every app and website session as two CSV files, in local time, for a spreadsheet. Returns the files written.
+    public static string[] Export(string folder)
+    {
+        using var db = OpenRead() ?? throw new FileNotFoundException("No data yet.");
+        var stamp = DateTime.Now.ToString("yyyy-MM-dd", global::System.Globalization.CultureInfo.InvariantCulture);
+        string apps = Path.Combine(folder, $"Sundial apps {stamp}.csv"), sites = Path.Combine(folder, $"Sundial websites {stamp}.csv");
+        Write(db, apps, "App,Path", "SELECT a.name, a.path, s.start_ms, s.end_ms FROM sessions s JOIN apps a ON a.id = s.app_id ORDER BY s.start_ms");
+        Write(db, sites, "Website", "SELECT w.name, s.start_ms, s.end_ms FROM site_sessions s JOIN sites w ON w.id = s.site_id ORDER BY s.start_ms");
+        return [apps, sites];
+
+        static void Write(SqliteConnection db, string file, string header, string sql)
+        {
+            using var w = new StreamWriter(file, false, new global::System.Text.UTF8Encoding(true)); // BOM: Excel reads non-English names right
+            w.WriteLine(header + ",Start,End,Minutes");
+            using var c = db.CreateCommand();
+            c.CommandText = sql;
+            using var r = c.ExecuteReader();
+            while (r.Read())
+            {
+                int n = r.FieldCount - 2; // text columns, then start and end
+                DateTime start = Local(r.GetInt64(n)), end = Local(r.GetInt64(n + 1));
+                w.WriteLine(string.Concat(Enumerable.Range(0, n).Select(i => Csv(r.GetString(i)) + ",")) + string.Create(global::System.Globalization.CultureInfo.InvariantCulture,
+                    $"{start:yyyy-MM-dd HH:mm:ss},{end:yyyy-MM-dd HH:mm:ss},{(end - start).TotalMinutes:0.##}"));
+            }
+        }
+    }
+
+    public static string Csv(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
 
     // Minutes per day for `days` days from `from`, and per-app time over the whole range.
     public static RangeData LoadRange(DateTime from, int days)
@@ -520,6 +559,78 @@ public static class Data
                 .Select(b => (TimeSpan.FromMinutes(b.Key * 5 + 2.5), b.Average(s => s.C))).ToList();
             return new TempSensor(g.Key.Kind, g.Key.Sensor, last.C, last.T, new SysSummary(g.Average(s => s.C), peak.C, peak.T), points);
         }).ToList();
+
+    public static FocusStats Focus(DateTime from, DateTime to)
+    {
+        var list = new List<(string App, DateTime Start, DateTime End)>();
+        using var db = OpenRead();
+        if (db == null) return FocusOf(list);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT a.name, s.start_ms, s.end_ms FROM sessions s JOIN apps a ON a.id = s.app_id
+            WHERE s.end_ms > $from AND s.start_ms < $to AND a.path NOT LIKE '%\Sundial.exe' ORDER BY s.start_ms
+            """;
+        cmd.Parameters.AddWithValue("$from", Ms(from));
+        cmd.Parameters.AddWithValue("$to", Ms(to));
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            DateTime s = Local(r.GetInt64(1)), e = Local(r.GetInt64(2));
+            list.Add((r.GetString(0), s < from ? from : s, e > to ? to : e));
+        }
+        return FocusOf(list);
+    }
+
+    // Sessions in time order. A gap of 2 minutes or less in the same app is still one stretch (a quick look at
+    // something else that didn't register, a lock screen blink); a switch is moving to another app with no break
+    // of 5 minutes or more between. Best hour: the hour of day with the fewest switches per hour used, with 30+ minutes in it.
+    public static FocusStats FocusOf(List<(string App, DateTime Start, DateTime End)> sessions)
+    {
+        int switches = 0;
+        TimeSpan longest = TimeSpan.Zero, active = TimeSpan.Zero;
+        string? longestApp = null;
+        DateTime? longestAt = null;
+        var hourMinutes = new double[24];
+        var hourSwitches = new int[24];
+        string? app = null;
+        DateTime stretchStart = default, lastEnd = default;
+        void Close()
+        {
+            if (app != null && lastEnd - stretchStart > longest) { longest = lastEnd - stretchStart; longestApp = app; longestAt = stretchStart; }
+        }
+        foreach (var (a, s, e) in sessions)
+        {
+            if (e <= s) continue;
+            active += e - s;
+            for (var t = s; t < e;)
+            {
+                var next = t.Date.AddHours(t.Hour + 1);
+                var end = next < e ? next : e;
+                hourMinutes[t.Hour] += (end - t).TotalMinutes;
+                t = end;
+            }
+            if (e - s < TimeSpan.FromSeconds(5)) continue; // a glance passing through (the taskbar, Alt+Tab) isn't a switch
+            bool same = a == app && s - lastEnd <= TimeSpan.FromMinutes(2);
+            if (!same)
+            {
+                if (app != null && a != app && s - lastEnd < TimeSpan.FromMinutes(5)) { switches++; hourSwitches[s.Hour]++; }
+                Close();
+                app = a;
+                stretchStart = s;
+            }
+            if (e > lastEnd) lastEnd = e;
+        }
+        Close();
+        int? best = null;
+        double bestRate = double.MaxValue;
+        for (int h = 0; h < 24; h++)
+        {
+            if (hourMinutes[h] < 30) continue;
+            double rate = hourSwitches[h] / (hourMinutes[h] / 60);
+            if (rate < bestRate) { bestRate = rate; best = h; }
+        }
+        return new FocusStats(switches, active.TotalHours > 0 ? switches / active.TotalHours : 0, longest, longestApp, longestAt, best);
+    }
 
     // Windows' own processes, named so they read as what they are.
     static readonly Dictionary<string, string> WindowsNames = new(StringComparer.OrdinalIgnoreCase)

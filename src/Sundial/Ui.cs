@@ -31,7 +31,7 @@ public static class Ui
     }
 
     // Alert kinds the agent writes, with a label and a 16-px line icon.
-    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("rule", "Custom"), ("cpu", "CPU"), ("memory", "Memory"), ("day", "Screen time")];
+    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("rule", "Custom"), ("cpu", "CPU"), ("memory", "Memory"), ("day", "Screen time"), ("temp", "Temperature"), ("review", "Weekly review")];
 
     public static Geometry KindIcon(string kind) => Geometry.Parse(kind switch
     {
@@ -41,6 +41,8 @@ public static class Ui
         "day" or "screen" => "M8,2 A6,6 0 1 0 8.01,2 M8,5 L8,8 L10,9.5",
         "rule" => "M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5",
         "break" => "M3,6 H11 V10 A3,3 0 0 1 8,13 H6 A3,3 0 0 1 3,10 Z M11,7 H12 A1.5,1.5 0 0 1 12,10 H11 M5.5,2 V4 M8.5,2 V4",
+        "temp" => "M6.5,2.5 A1.5,1.5 0 0 1 9.5,2.5 V9.2 A3,3 0 1 1 6.5,9.2 Z M8,6 V10.5",
+        "review" => "M2.5,13.5 H13.5 M4,13.5 V8.5 M7,13.5 V4.5 M10,13.5 V6.5 M13,13.5 V2.5",
         "ram" => "M2,5 H14 V11 H2 Z M4.5,11 V13.5 M8,11 V13.5 M11.5,11 V13.5 M5,7.5 V8.5 M8,7.5 V8.5 M11,7.5 V8.5",
         _ => "M8,2.5 L14,13.5 L2,13.5 Z M8,6.5 L8,9.5 M8,11.5 L8,11.6",
     });

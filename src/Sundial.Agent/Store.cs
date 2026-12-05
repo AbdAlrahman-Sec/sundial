@@ -306,12 +306,15 @@ public sealed class Store : IDisposable
     }
 
     // shortcut: keeps 90 days of history (~2,900 machine samples and ~2,500 program-hours a day); make it a setting if anyone wants longer.
-    public void PruneSystem(DateTime now)
+    // System history (CPU, memory, GPU, per-program use, temperatures) older than `days`; 0 keeps everything.
+    public void PruneSystem(DateTime now, int days = 90)
     {
-        Exec("DELETE FROM system WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
-        Exec("DELETE FROM program_hours WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
-        Exec("DELETE FROM program_samples WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
-        Exec("DELETE FROM temps WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
+        if (days <= 0) return;
+        var t = ("$t", (object)Ms(now.AddDays(-days)));
+        Exec("DELETE FROM system WHERE t_ms < $t", t);
+        Exec("DELETE FROM program_hours WHERE hour_ms < $t", t);
+        Exec("DELETE FROM program_samples WHERE hour_ms < $t", t);
+        Exec("DELETE FROM temps WHERE t_ms < $t", t);
     }
 
     public long SystemCount() => Scalar("SELECT COUNT(*) FROM system");
@@ -324,6 +327,19 @@ public sealed class Store : IDisposable
     public long AppCount() => Scalar("SELECT COUNT(*) FROM apps");
 
     // Tracked time since local midnight (sessions that started before midnight are clipped).
+    // Screen time between two moments (sessions clipped to them), Sundial's own window left out.
+    public TimeSpan TrackedBetween(DateTime fromUtc, DateTime toUtc)
+    {
+        long ms = Scalar("""
+            SELECT COALESCE(SUM(MIN(s.end_ms, $t) - MAX(s.start_ms, $f)), 0) FROM sessions s JOIN apps a ON a.id = s.app_id
+            WHERE s.end_ms > $f AND s.start_ms < $t AND a.path NOT LIKE '%\Sundial.exe'
+            """, ("$f", Ms(fromUtc)), ("$t", Ms(toUtc)));
+        return TimeSpan.FromMilliseconds(ms);
+    }
+
+    public void SaveSetting(string key, string value) =>
+        Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ($k, $v)", ("$k", key), ("$v", value));
+
     public TimeSpan TrackedToday()
     {
         long midnight = Ms(DateTime.Today.ToUniversalTime());

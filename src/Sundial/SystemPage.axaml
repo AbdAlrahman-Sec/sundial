@@ -90,7 +90,7 @@
                       <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="muted" Text="{Binding Kind}" />
                     </StackPanel>
-                    <local:DayLine Grid.Column="2" Height="34" Points="{Binding Line}" IsVisible="{Binding ShowLine}"
+                    <local:DayLine Grid.Column="2" Height="34" Points="{Binding Line}" IsVisible="{Binding ShowLine}" Unit="celsius"
                                    Stroke="{DynamicResource Accent}" Track="{DynamicResource Sep}" />
                     <StackPanel Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Right"

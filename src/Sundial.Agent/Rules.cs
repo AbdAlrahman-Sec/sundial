@@ -121,6 +121,45 @@ public sealed class ResourceWatch
     }
 }
 
+// A part running hot for 5 minutes: CPU 90°, GPU 85°, drive 70° and up. Then quiet for 2 hours for that sensor.
+public sealed class TempWatch
+{
+    static readonly TimeSpan Sustain = TimeSpan.FromMinutes(5), Quiet = TimeSpan.FromHours(2);
+    readonly Dictionary<string, DateTime> _hotSince = new(), _alerted = new();
+
+    public static double? Limit(string kind) => kind switch { "cpu" => 90, "gpu" => 85, "drive" => 70, _ => null };
+
+    public List<Alert> Sample(IEnumerable<(string Kind, string Sensor, double Celsius)> temps, DateTime now)
+    {
+        var alerts = new List<Alert>();
+        foreach (var (kind, sensor, c) in temps)
+        {
+            if (Limit(kind) is not { } limit || c < limit) { _hotSince.Remove(sensor); continue; }
+            var since = _hotSince.TryGetValue(sensor, out var s) ? s : _hotSince[sensor] = now;
+            if (now - since < Sustain || (_alerted.TryGetValue(sensor, out var a) && now - a < Quiet)) continue;
+            _alerted[sensor] = now;
+            var part = kind switch { "cpu" => "CPU", "gpu" => "GPU", _ => "A drive" };
+            alerts.Add(new("temp", $"{part} is running hot",
+                $"{sensor} has been at {c:0}°C for 5 minutes. Check the fans and airflow, or close what's working it hardest."));
+        }
+        return alerts;
+    }
+}
+
+// The week in review, on the first day of a new week: last week's screen time against the week before.
+public static class ReviewRule
+{
+    public static Alert? Message(TimeSpan last, TimeSpan before)
+    {
+        if (last < TimeSpan.FromHours(1)) return null; // nothing much to review (just installed, or away all week)
+        var diff = last - before;
+        var compare = before < TimeSpan.FromHours(1) ? ""
+            : Math.Abs(diff.TotalMinutes) < 30 ? ", about the same as the week before"
+            : $", {LimitRule.Fmt(diff.Duration())} {(diff < TimeSpan.Zero ? "less" : "more")} than the week before";
+        return new("review", "Your week in review", $"{LimitRule.Fmt(last)} on the PC last week{compare}. Open Sundial to see what changed.");
+    }
+}
+
 // Screen time well above the user's own average: once per day.
 public static class DayRule
 {

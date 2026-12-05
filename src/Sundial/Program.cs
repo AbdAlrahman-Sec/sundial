@@ -99,6 +99,23 @@ internal static class SelfTest
         ok &= temps.Count == 2 && temps[0].Name == "RTX" && temps[0].Latest == 60 && temps[0].Summary.Peak == 70
               && temps[0].Summary.PeakAt == d0.AddHours(10) && temps[0].Summary.Average == 60 && temps[0].Points.Count == 3;
 
+        // Focus: a 1-minute gap in Zen stays one stretch; Discord then Zen are 2 switches; a 10-minute break isn't a switch.
+        var f = Data.FocusOf([("Zen", d0.AddHours(9), d0.AddHours(9.5)), ("Zen", d0.AddHours(9.5).AddMinutes(1), d0.AddHours(10)),
+            ("Discord", d0.AddHours(10), d0.AddHours(10.1)), ("Zen", d0.AddHours(10.1), d0.AddHours(10.3)), ("Code", d0.AddHours(10.5), d0.AddHours(11))]);
+        ok &= f.Switches == 2 && f.LongestApp == "Zen" && f.Longest == TimeSpan.FromMinutes(60) && f.LongestAt == d0.AddHours(9) && f.BestHour == 9;
+        // Passing through Explorer for 2 seconds on the way back to Zen: no switch, one stretch.
+        var g = Data.FocusOf([("Zen", d0.AddHours(9), d0.AddHours(9.5)), ("Explorer", d0.AddHours(9.5), d0.AddHours(9.5).AddSeconds(2)), ("Zen", d0.AddHours(9.5).AddSeconds(2), d0.AddHours(10))]);
+        ok &= g.Switches == 0 && g.Longest == TimeSpan.FromMinutes(60);
+
+        ok &= YearPage.Streak([0, 5, 60, 0, 1, 2, 3, 0.5]) == 3 && YearMap.Level(0.5) == 0 && YearMap.Level(30) == 1 && YearMap.Level(400) == 4;
+
+        // Hover: the nearest point within 6 minutes, none in a gap; temperatures read back in degrees.
+        List<(TimeSpan, double)> line = [(TimeSpan.FromHours(9), 0.5), (TimeSpan.FromHours(9.1), 0.6)];
+        ok &= DayLine.Nearest(line, TimeSpan.FromHours(9.08)) == 1 && DayLine.Nearest(line, TimeSpan.FromHours(12)) == null
+              && new DayLine { Unit = "celsius" }.Label(0.5) == "60°" && new DayLine().Label(0.42) == "42%";
+
+        ok &= Data.Csv("Zen") == "Zen" && Data.Csv("a, \"b\"") == "\"a, \"\"b\"\"\"";
+
         Console.WriteLine(ok ? "selftest ok" : "selftest FAILED");
         return ok ? 0 : 1;
     }

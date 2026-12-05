@@ -3,6 +3,19 @@
              xmlns:local="using:Sundial.App"
              x:Class="Sundial.App.WeekPage"
              x:DataType="local:WeekView">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ReviewItem" x:DataType="local:ReviewRow">
+      <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+        <Grid ColumnDefinitions="*,12,Auto">
+          <StackPanel>
+            <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <TextBlock Grid.Column="2" Text="{Binding Value}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
   <ScrollViewer Margin="0,34,0,0">
     <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
 
@@ -93,6 +106,25 @@
           </ItemsControl>
         </Grid>
       </Border>
+
+      <!-- The week in review: what moved, and how focused it was -->
+      <Grid ColumnDefinitions="*,22,*" IsVisible="{Binding HasReview}">
+        <StackPanel>
+          <TextBlock Classes="h2" Text="{Binding ChangesTitle}" />
+          <Border Classes="group" Padding="16,0">
+            <Panel>
+              <TextBlock Classes="muted" Margin="0,16" Text="No app moved by 15 minutes or more." IsVisible="{Binding !Changes.Count}" />
+              <ItemsControl ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource ReviewItem}" />
+            </Panel>
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Classes="h2" Text="Focus" />
+          <Border Classes="group" Padding="16,0">
+            <ItemsControl ItemsSource="{Binding FocusRows}" ItemTemplate="{StaticResource ReviewItem}" />
+          </Border>
+        </StackPanel>
+      </Grid>
 
       <!-- Most used this week, with each app's days -->
       <StackPanel>

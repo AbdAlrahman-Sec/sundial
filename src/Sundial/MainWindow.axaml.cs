@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Load();
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
+        YearPage.DayPicked += day => { _day = day; Navigate("day"); };
         AlertsPage.Open += Navigate;
         WeekPage.Open += Navigate;
         CategoriesPage.Open += Navigate;
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
         foreach (var b in Nav.Children.OfType<Button>().Append(SettingsNav)) b.Classes.Set("on", (string?)b.Tag == page);
         DayPage.IsVisible = page == "day";
         WeekPage.IsVisible = page == "week";
+        YearPage.IsVisible = page == "year";
         AppsPage.IsVisible = page == "apps";
         CategoriesPage.IsVisible = page == "categories";
         SystemPage.IsVisible = page == "system";
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
         {
             case "day": Load(); break;
             case "week": WeekPage.Load(); break;
+            case "year": YearPage.Load(); break;
             case "apps": AppsPage.Load(); break;
             case "categories": CategoriesPage.Load(); break;
             case "system": SystemPage.Load(); break;
@@ -116,7 +119,7 @@ public partial class MainWindow : Window
         }).ToList();
 
         var alerts = d.Alerts.Select((a, i) => new AlertRow(a.Title, a.Detail, a.Time.ToString("HH:mm"),
-            Ui.KindIcon(a.Kind), a.Kind is "cpu" or "memory", new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+            Ui.KindIcon(a.Kind), a.Kind is "cpu" or "memory" or "temp", new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         string? compare = null;
         string arrow = "";
@@ -136,8 +139,12 @@ public partial class MainWindow : Window
             bool live = today && DateTime.Now - last < TimeSpan.FromMinutes(5);
             facts.Add(new("Active", $"{first:HH:mm} – {(live ? "now" : last.ToString("HH:mm"))}", default));
         }
-        facts.Add(new("Apps used", d.Apps.Count.ToString(), default));
         if (d.Apps.FirstOrDefault() is { } top) facts.Add(new("Top app", $"{top.Name} · {Ui.Format(top.Time)}", default));
+        var focus = Data.Focus(_day, _day.AddDays(1));
+        if (focus.LongestApp != null)
+            facts.Add(new("Longest stretch", $"{focus.LongestApp} · {Ui.Format(focus.Longest)}", default));
+        if (d.Total >= TimeSpan.FromMinutes(30))
+            facts.Add(new("App switches", $"{focus.Switches} · {focus.SwitchesPerHour:0} an hour", default));
         var busiest = Array.IndexOf(d.HourMinutes, d.HourMinutes.Max());
         if (d.HourMinutes[busiest] > 0) facts.Add(new("Busiest hour", $"{busiest:00}:00 – {(busiest + 1) % 24:00}:00", default));
 

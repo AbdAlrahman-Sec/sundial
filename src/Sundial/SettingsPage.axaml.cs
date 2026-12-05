@@ -1,3 +1,4 @@
+using Avalonia.Platform.Storage;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -22,6 +23,8 @@ public partial class SettingsPage : UserControl
         IconDay.Data = Ui.KindIcon("day");
         IconCpu.Data = Ui.KindIcon("cpu");
         IconMemory.Data = Ui.KindIcon("memory");
+        IconTemp.Data = Ui.KindIcon("temp");
+        IconReview.Data = Ui.KindIcon("review");
         DataPath.Text = Data.Dir;
         Version.Text = $"Sundial {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
     }
@@ -39,6 +42,8 @@ public partial class SettingsPage : UserControl
             sw.IsChecked = s.GetValueOrDefault("alert." + sw.Tag) != "0";
         foreach (var c in Themes.Children) c.Classes.Set("on", (c as Button)?.Tag as string == App.Theme);
         ShowSensitivity(s.GetValueOrDefault("sensitivity", "normal"));
+        var keep = s.GetValueOrDefault("history_days", "90");
+        foreach (var c in History.Children) c.Classes.Set("on", (c as Button)?.Tag as string == keep);
         _loading = false;
     }
 
@@ -98,6 +103,43 @@ public partial class SettingsPage : UserControl
         if (sender is not Button { Tag: string theme }) return;
         App.SetTheme(theme);
         foreach (var c in Themes.Children) c.Classes.Set("on", c == sender);
+    }
+
+    void OnHistory(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string days } && Save("history_days", days))
+            foreach (var c in History.Children) c.Classes.Set("on", c == sender);
+    }
+
+    async void OnExport(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return;
+        var picked = await sp.OpenFolderPickerAsync(new() { Title = "Export to folder" });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } folder) return;
+        try
+        {
+            var files = Data.Export(folder);
+            ExportText.Text = $"Saved {string.Join(" and ", files.Select(Path.GetFileName))}.";
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or SqliteException) { ExportText.Text = "Couldn't export: " + x.Message; }
+    }
+
+    async void OnBackup(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return;
+        var file = await sp.SaveFilePickerAsync(new()
+        {
+            Title = "Back up Sundial", SuggestedFileName = $"Sundial backup {DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.db",
+            DefaultExtension = "db", FileTypeChoices = [new("Sundial database") { Patterns = ["*.db"] }],
+        });
+        if (file?.TryGetLocalPath() is not { } path) return;
+        try
+        {
+            if (File.Exists(path)) File.Delete(path); // the picker already asked to replace it
+            Data.Backup(path);
+            ExportText.Text = $"Backed up to {path}.";
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or SqliteException) { ExportText.Text = "Couldn't back up: " + x.Message; }
     }
 
     void OnFolder(object? sender, RoutedEventArgs e) => Process.Start("explorer.exe", Data.Dir)?.Dispose();

@@ -42,7 +42,7 @@ public partial class AlertsPage : UserControl
                 var (page, action) = a.Kind is "limit" or "rule" ? ("limits", "Limits") : ("settings", "Settings");
                 var mins = (now - a.Time).TotalMinutes;
                 var time = mins < 1 ? "Just now" : mins < 60 ? $"{(int)mins} min ago" : a.Time.ToString("HH:mm");
-                return new AlertEntry(a.Title, a.Detail, time, Ui.KindIcon(a.Kind), a.Kind is "cpu" or "memory",
+                return new AlertEntry(a.Title, a.Detail, time, Ui.KindIcon(a.Kind), a.Kind is "cpu" or "memory" or "temp",
                     page, action, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
             }).ToList())).ToList();
 

@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.YearPage"
+             x:DataType="local:YearView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+          <TextBlock Text="{Binding Title}" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+        </StackPanel>
+        <Border Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+          <StackPanel Orientation="Horizontal">
+            <Button Classes="pill" Click="OnPrev" ToolTip.Tip="Previous year" AutomationProperties.Name="Previous year" Width="32" Padding="0" HorizontalContentAlignment="Center">
+              <Path Data="M7.5,2.5 L4,6 L7.5,9.5" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeLineCap="Round" Width="12" Height="12" />
+            </Button>
+            <Button Classes="pill" Click="OnThis" Content="This year" IsEnabled="{Binding CanGoNext}" />
+            <Button Classes="pill" Click="OnNext" ToolTip.Tip="Next year" AutomationProperties.Name="Next year" Width="32" Padding="0" HorizontalContentAlignment="Center"
+                    IsEnabled="{Binding CanGoNext}">
+              <Path Data="M4.5,2.5 L8,6 L4.5,9.5" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeLineCap="Round" Width="12" Height="12" />
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Border Classes="group" Padding="0,16">
+        <ItemsControl ItemsSource="{Binding Facts}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:Fact">
+              <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="22,2">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="muted" Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <Border Classes="group" Padding="20,18">
+        <local:YearMap x:Name="Map" Fill="{DynamicResource Accent}" Empty="{DynamicResource Fill}" Label="{DynamicResource Muted}" />
+      </Border>
+
+      <StackPanel IsVisible="{Binding HasApps}">
+        <TextBlock Classes="h2" Text="Most used this year" />
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding Apps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:YearApp">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,16,200,24,80">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                      <Panel>
+                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Share}" Limit="-1"
+                                    Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                                    Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                    <TextBlock Grid.Column="6" Text="{Binding Time}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

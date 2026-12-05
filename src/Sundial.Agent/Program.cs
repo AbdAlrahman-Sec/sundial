@@ -42,6 +42,7 @@ internal static unsafe class Program
     static Dictionary<string, string> _appsByExe = new();
     static readonly SystemStats Sys = new();
     static readonly Temps Temps = new();
+    static readonly TempWatch _hot = new();
     static Dictionary<string, int> _categoryLimits = new();
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
@@ -245,8 +246,10 @@ internal static unsafe class Program
             var gpuByName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (var (pid, share) in gpuByPid)
                 if (Sampler.Names.TryGetValue(pid, out var pname)) gpuByName[pname] = gpuByName.GetValueOrDefault(pname) + share;
-            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, gpu); _store.SaveProgramHour(now, programs, gpuByName); _store.SaveTemps(now, Temps.Read()); }
+            var temps = Temps.Read();
+            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, gpu); _store.SaveProgramHour(now, programs, gpuByName); _store.SaveTemps(now, temps); }
             catch (SqliteException e) { Log(e); }
+            foreach (var a in _hot.Sample(temps, now)) Notify(a);
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);
             if (_rules.Count > 0) CheckRules(now, programs);
@@ -276,7 +279,32 @@ internal static unsafe class Program
         LimitStage.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
-        try { _store.PruneSystem(DateTime.UtcNow); } catch (SqliteException e) { Log(e); }
+        SendReview();
+        Prune();
+    }
+
+    static void Prune()
+    {
+        int days = int.TryParse(_settings.GetValueOrDefault("history_days"), out var d) ? d : 90;
+        try { _store.PruneSystem(DateTime.UtcNow, days); } catch (SqliteException e) { Log(e); }
+    }
+
+    // Once, on the first day of each week (Windows' region setting), the week in review.
+    static void SendReview()
+    {
+        var today = DateTime.Today;
+        var first = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International", "iFirstDayOfWeek", "0") as string;
+        var firstDay = int.TryParse(first, out var i) && i is >= 0 and <= 6 ? (DayOfWeek)((i + 1) % 7) : DayOfWeek.Monday;
+        if (today.DayOfWeek != firstDay || _settings.GetValueOrDefault("review_sent") == today.ToString("yyyy-MM-dd")) return;
+        try
+        {
+            var last = _store.TrackedBetween(today.AddDays(-7).ToUniversalTime(), today.ToUniversalTime());
+            var before = _store.TrackedBetween(today.AddDays(-14).ToUniversalTime(), today.AddDays(-7).ToUniversalTime());
+            _store.SaveSetting("review_sent", today.ToString("yyyy-MM-dd"));
+            _settings["review_sent"] = today.ToString("yyyy-MM-dd");
+            if (ReviewRule.Message(last, before) is { } a) Notify(a);
+        }
+        catch (SqliteException e) { Log(e); }
     }
 
     static void CheckLimit(DateTime now)
@@ -416,7 +444,9 @@ internal static unsafe class Program
 
     static void ApplySettings()
     {
+        var keep = _settings.GetValueOrDefault("history_days");
         _settings = _store.LoadSettings();
+        if (keep != null && keep != _settings.GetValueOrDefault("history_days")) Prune(); // shortened in Settings: apply now
         if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
             _idleAfter = TimeSpan.FromMinutes(m);
         _watch.Limits = Thresholds.For(_settings.GetValueOrDefault("sensitivity"));
