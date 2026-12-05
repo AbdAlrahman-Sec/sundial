@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Load();
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
+        AlertsPage.Open += Navigate;
         LimitButton.Changed += Reload;
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
