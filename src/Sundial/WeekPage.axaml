@@ -26,98 +26,123 @@
         </Border>
       </Grid>
 
-      <!-- Week total + one bar per day -->
+      <!-- Week total, one bar per day, and the week at a glance -->
       <Border Classes="group" Padding="22,20,22,14">
-        <StackPanel>
-          <TextBlock Classes="muted" Text="Screen time" />
-          <TextBlock Text="{Binding Total}" FontSize="30" FontWeight="Bold" LetterSpacing="-0.6" />
-          <TextBlock Classes="muted" Text="{Binding Compare}" IsVisible="{Binding Compare, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Grid ColumnDefinitions="*,28,Auto,28,200">
+          <StackPanel>
+            <TextBlock Classes="caption" Text="SCREEN TIME" />
+            <TextBlock Text="{Binding Total}" FontSize="34" FontWeight="Bold" LetterSpacing="-0.8" />
+            <Border HorizontalAlignment="Left" Margin="0,4,0,0" CornerRadius="10" Padding="8,3,10,3" Background="{DynamicResource Fill}"
+                    IsVisible="{Binding Compare, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Path Data="{Binding CompareArrow}" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
+                      Width="10" Height="10" VerticalAlignment="Center" />
+                <TextBlock Classes="muted" Text="{Binding Compare}" />
+              </StackPanel>
+            </Border>
 
-          <Grid ColumnDefinitions="*,40" Height="196" Margin="0,18,0,0">
-            <Panel ClipToBounds="True" Margin="0,0,0,44">
-              <Line StartPoint="0,12" EndPoint="4000,12" Stroke="{DynamicResource Sep}" StrokeDashArray="3,3" />
-              <Border BorderBrush="{DynamicResource Sep}" BorderThickness="0,0,0,1" />
-            </Panel>
-            <TextBlock Grid.Column="1" Classes="muted" FontSize="11" Text="{Binding ScaleLabel}" Margin="8,4,0,0" />
-            <ItemsControl ItemsSource="{Binding Days}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="local:WeekDay">
-                  <Button Classes="cell" Margin="4,0" Click="OnDay" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" IsEnabled="{Binding IsPast}">
-                    <Grid RowDefinitions="*,44">
-                      <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Width="30" Height="{Binding Height}"
-                              CornerRadius="5,5,0,0" Background="{DynamicResource Accent}" />
-                      <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                   Classes.muted="{Binding !IsToday}" />
-                        <TextBlock Text="{Binding Time}" Classes="muted" FontSize="11" HorizontalAlignment="Center" />
-                      </StackPanel>
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <Grid ColumnDefinitions="1.35*,22,*">
-        <!-- Most used this week -->
-        <StackPanel>
-          <TextBlock Classes="h2" Text="Most used" />
-          <Border Classes="group" Padding="16,0">
-            <Panel>
-              <TextBlock Classes="muted" Margin="0,18" Text="Nothing tracked this week." IsVisible="{Binding !HasApps}" />
-              <ItemsControl ItemsSource="{Binding Apps}">
+            <Grid ColumnDefinitions="*,64" Height="196" Margin="0,18,0,0">
+              <ItemsControl ItemsSource="{Binding Days}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="local:WeekApp">
-                    <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
-                      <Grid ColumnDefinitions="32,12,170,12,*,12,64">
-                        <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
-                          <Panel>
-                            <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
-                            <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                          </Panel>
-                        </Border>
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Classes="muted" Text="{Binding Detail}" />
+                  <DataTemplate x:DataType="local:WeekDay">
+                    <Button Classes="cell" Margin="3,0" Click="OnDay" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" IsEnabled="{Binding IsPast}">
+                      <Grid RowDefinitions="*,44">
+                        <!-- A soft track for every day, so the week keeps its shape on quiet or future days. -->
+                        <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Width="30" Height="140"
+                                CornerRadius="6" Background="{DynamicResource Fill}" Opacity="0.6" />
+                        <Border Classes="bar" Classes.dim="{Binding Dim}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Width="30" Height="{Binding Height}"
+                                CornerRadius="6" />
+                        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                     Classes.muted="{Binding !IsToday}" />
+                          <TextBlock Text="{Binding Time}" Classes="muted" FontSize="11" HorizontalAlignment="Center" />
                         </StackPanel>
-                        <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Used}"
-                                        Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}" />
-                        <TextBlock Grid.Column="6" Text="{Binding Time}" FontWeight="Medium" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
-                    </Border>
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-            </Panel>
-          </Border>
-        </StackPanel>
+              <!-- Daily average: a dashed line across the bars with its value on the right -->
+              <Panel Grid.ColumnSpan="2" Margin="0,0,0,44" ClipToBounds="True" IsHitTestVisible="False" IsVisible="{Binding ShowAverage}">
+                <Line StartPoint="0,0" EndPoint="4000,0" Margin="{Binding AverageAt}" VerticalAlignment="Top"
+                      Stroke="{DynamicResource Muted}" StrokeThickness="1" StrokeDashArray="3,3" />
+              </Panel>
+              <Panel Grid.Column="1" Margin="{Binding AverageAt}" VerticalAlignment="Top" IsVisible="{Binding ShowAverage}">
+                <TextBlock Classes="muted" FontSize="11" Text="{Binding AverageLabel}" Margin="8,-16,0,0" />
+              </Panel>
+            </Grid>
+          </StackPanel>
 
-        <!-- Summary -->
-        <StackPanel Grid.Column="2">
-          <TextBlock Classes="h2" Text="Summary" />
-          <Border Classes="group" Padding="16,0">
-            <ItemsControl ItemsSource="{Binding Facts}">
+          <Border Grid.Column="2" Width="0.5" Background="{DynamicResource Sep}" />
+
+          <ItemsControl Grid.Column="4" ItemsSource="{Binding Facts}" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:Fact">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="muted" Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </Border>
+
+      <!-- Most used this week, with each app's days -->
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="Most used" />
+          <Button Grid.Column="1" Classes="link" Click="OnSeeApps" Content="See all apps" Margin="0,-6,0,0" />
+        </Grid>
+        <Border Classes="group" Padding="16,0">
+          <Panel>
+            <TextBlock Classes="muted" Margin="0,18" Text="Nothing tracked this week." IsVisible="{Binding !HasApps}" />
+            <ItemsControl ItemsSource="{Binding Apps}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="local:Fact">
-                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="muted" FontSize="13" Text="{Binding Label}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <DataTemplate x:DataType="local:WeekApp">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                    <Grid ColumnDefinitions="32,12,*,16,140,24,72">
+                      <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                        <Panel>
+                          <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                          <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Panel>
+                      </Border>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <!-- One small bar per day of the week -->
+                      <ItemsControl Grid.Column="4" ItemsSource="{Binding Days}" Height="22" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="local:MiniBar">
+                            <Panel Background="Transparent" ToolTip.Tip="{Binding Tip}" Margin="2,0">
+                              <Border VerticalAlignment="Bottom" Height="2" CornerRadius="1" Background="{DynamicResource Fill}" />
+                              <Border Classes="bar" Classes.dim="{Binding Dim}" VerticalAlignment="Bottom" Height="{Binding Height}" CornerRadius="2" />
+                            </Panel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Grid.Column="6" Text="{Binding Time}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </Border>
-        </StackPanel>
-      </Grid>
+          </Panel>
+        </Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

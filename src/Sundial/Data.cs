@@ -4,7 +4,7 @@ namespace Sundial.App;
 
 public sealed record AppUsage(long Id, string Name, string? IconFile, TimeSpan Time, int? LimitMinutes);
 public sealed record AlertItem(DateTime Time, string Kind, string Title, string Detail);
-public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps);
+public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays); // AppDays: minutes per day, by app id
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
@@ -98,7 +98,8 @@ public static class Data
         var perDay = new double[days];
         var perApp = new Dictionary<long, (string Name, string? Icon, double Min)>();
         using var db = OpenRead();
-        if (db == null) return new RangeData(perDay, []);
+        var appDays = new Dictionary<long, double[]>();
+        if (db == null) return new RangeData(perDay, [], appDays);
 
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -114,22 +115,28 @@ public static class Data
         {
             DateTime start = Local(r.GetInt64(0)), end = Local(r.GetInt64(1));
             double inRange = 0;
+            var id = r.GetInt64(2);
+            bool self = r.GetBoolean(5);
             for (int i = 0; i < days; i++)
             {
                 var m = AddToHours(start, end, from.AddDays(i), scratch);
                 perDay[i] += m;
                 inRange += m;
+                if (m > 0 && !self)
+                {
+                    if (!appDays.TryGetValue(id, out var row)) appDays[id] = row = new double[days];
+                    row[i] += m;
+                }
             }
-            if (inRange > 0 && !r.GetBoolean(5))
+            if (inRange > 0 && !self)
             {
-                var id = r.GetInt64(2);
                 var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0));
                 perApp[id] = (prev.Name, prev.Icon, prev.Min + inRange);
             }
         }
         var apps = perApp.Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMinutes(kv.Value.Min), null))
             .Where(a => a.Time >= TimeSpan.FromMinutes(1)).OrderByDescending(a => a.Time).ToList();
-        return new RangeData(perDay, apps);
+        return new RangeData(perDay, apps, appDays);
     }
 
     // Every app ever tracked (except Sundial), with today, the last 7 days and all time.
