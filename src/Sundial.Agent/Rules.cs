@@ -28,15 +28,23 @@ public static class LimitRule
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))}m";
 }
 
+// How easily the CPU, memory and screen-time alerts fire. Set in Settings ("sensitivity": low / normal / high).
+public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFactor, long MemFloor, TimeSpan DayExtra, double DayShare)
+{
+    //                                       CPU share  for                     × usual  and at least    today ≥ avg + max(extra, share × avg)
+    public static readonly Thresholds Low    = new(0.35, TimeSpan.FromMinutes(20), 4, 2L << 30,   TimeSpan.FromHours(2),    1.0);
+    public static readonly Thresholds Normal = new(0.20, TimeSpan.FromMinutes(10), 3, 1L << 30,   TimeSpan.FromHours(1),    0.5);
+    public static readonly Thresholds High   = new(0.10, TimeSpan.FromMinutes(5),  2, 512L << 20, TimeSpan.FromMinutes(30), 0.25);
+
+    public static Thresholds For(string? level) => level switch { "low" => Low, "high" => High, _ => Normal };
+}
+
 // Watches per-program CPU and memory (summed over all processes with the same name) for things worth a heads-up:
 //  - a background program holding a lot of CPU for 10 minutes (stuck process, miner, runaway updater)
 //  - a program using far more memory than it usually does (leak)
 public sealed class ResourceWatch
 {
-    public static readonly TimeSpan CpuWindow = TimeSpan.FromMinutes(10);
-    public const double CpuBusy = 0.20;         // share of the whole machine, all cores
-    public const double MemFactor = 3;
-    public const long MemFloor = 1L << 30;     // ignore anything under 1 GB
+    public Thresholds Limits { get; set; } = Thresholds.Normal; // CpuBusy is a share of the whole machine, all cores
     public const long MinSamples = 120;        // ~1 hour of observation before judging memory
     static readonly TimeSpan CpuQuiet = TimeSpan.FromHours(3), MemQuiet = TimeSpan.FromHours(6);
 
@@ -61,13 +69,13 @@ public sealed class ResourceWatch
             var s = _state.TryGetValue(name, out var st) ? st : _state[name] = new State();
 
             // CPU: count only while the program is in the background; the app you are using may well be busy.
-            bool busy = cpu >= CpuBusy && !string.Equals(name, foreground, StringComparison.OrdinalIgnoreCase);
+            bool busy = cpu >= Limits.CpuBusy && !string.Equals(name, foreground, StringComparison.OrdinalIgnoreCase);
             if (!busy) { s.BusySince = null; s.BusyCpuSum = 0; s.BusyCount = 0; }
             else
             {
                 s.BusySince ??= now;
                 s.BusyCpuSum += cpu; s.BusyCount++;
-                if (now - s.BusySince >= CpuWindow && now - s.CpuAlerted >= CpuQuiet)
+                if (now - s.BusySince >= Limits.CpuWindow && now - s.CpuAlerted >= CpuQuiet)
                 {
                     s.CpuAlerted = now;
                     alerts.Add(new("cpu", $"{name} is busy in the background",
@@ -77,7 +85,7 @@ public sealed class ResourceWatch
 
             // Memory: compare with this program's own long-run average, then fold the sample into it.
             var b = Baselines.GetValueOrDefault(name);
-            if (b.Samples >= MinSamples && mem >= MemFloor && mem >= b.Mem * MemFactor && now - s.MemAlerted >= MemQuiet)
+            if (b.Samples >= MinSamples && mem >= Limits.MemFloor && mem >= b.Mem * Limits.MemFactor && now - s.MemAlerted >= MemQuiet)
             {
                 s.MemAlerted = now;
                 alerts.Add(new("memory", $"{name} is using {mem / (double)(1L << 30):0.0} GB",
@@ -93,8 +101,11 @@ public sealed class ResourceWatch
 // Screen time well above the user's own average: once per day.
 public static class DayRule
 {
-    public static bool IsHigh(TimeSpan today, TimeSpan? average) =>
-        average is { } avg && avg > TimeSpan.FromMinutes(30) && today >= avg + Max(TimeSpan.FromHours(1), avg * 0.5);
+    public static bool IsHigh(TimeSpan today, TimeSpan? average, Thresholds? t = null)
+    {
+        t ??= Thresholds.Normal;
+        return average is { } avg && avg > TimeSpan.FromMinutes(30) && today >= avg + Max(t.DayExtra, avg * t.DayShare);
+    }
 
     static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 }

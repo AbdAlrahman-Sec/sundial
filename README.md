@@ -44,4 +44,4 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 
 Alerts also appear in the dashboard's Alerts list. `Sundial.Agent.exe --test-notify` shows one test notification.
 
-Each kind can be turned off in Settings.
+Each kind can be turned off in Settings. **Sensitivity** (Less / Normal / More) moves the CPU, memory and screen-time thresholds; limits always fire at the exact time you set.

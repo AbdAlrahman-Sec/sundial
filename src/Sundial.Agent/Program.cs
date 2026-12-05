@@ -248,7 +248,7 @@ internal static unsafe class Program
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
             ApplySettings();
             if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
-            if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage))
+            if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage, _watch.Limits))
             {
                 _dayAlerted = true;
                 Notify(new("day", "Screen time is high today",
@@ -263,6 +263,7 @@ internal static unsafe class Program
         _settings = _store.LoadSettings();
         if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
             _idleAfter = TimeSpan.FromMinutes(m);
+        _watch.Limits = Thresholds.For(_settings.GetValueOrDefault("sensitivity"));
     }
 
     static string? AppOf(nint hwnd)

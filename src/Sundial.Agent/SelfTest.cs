@@ -61,6 +61,15 @@ internal static class SelfTest
 
             Check(DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4)) && !DayRule.IsHigh(TimeSpan.FromHours(4.5), TimeSpan.FromHours(4)), "day rule");
 
+            // Sensitivity moves the thresholds both ways.
+            var hw = new ResourceWatch(new() { ["chrome.exe"] = new Baseline(1e9, 500) }) { Limits = Thresholds.For("high") };
+            Check(hw.Sample([("chrome.exe", 0, 2_100_000_000)], t0, null).Count == 1, "high: 2x memory alerts");
+            var lw = new ResourceWatch(new() { ["chrome.exe"] = new Baseline(1e9, 500) }) { Limits = Thresholds.For("low") };
+            Check(lw.Sample([("chrome.exe", 0, 3_200_000_000)], t0, null).Count == 0, "low: 3x memory is fine");
+            Check(DayRule.IsHigh(TimeSpan.FromHours(5.1), TimeSpan.FromHours(4), Thresholds.High)
+                  && !DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4), Thresholds.Low), "day rule sensitivity");
+            Check(Thresholds.For("nonsense") == Thresholds.Normal, "unknown level is normal");
+
             var procs = new ProcessSampler();
             procs.Sample(DateTime.UtcNow);
             Thread.Sleep(200);
