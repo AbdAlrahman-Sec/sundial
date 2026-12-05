@@ -2,13 +2,16 @@ using Microsoft.Data.Sqlite;
 
 namespace Sundial.App;
 
-public sealed record AppUsage(long Id, string Name, string? IconFile, TimeSpan Time, int? LimitMinutes);
+public sealed record AppUsage(long Id, string Name, string? IconFile, TimeSpan Time, int? LimitMinutes, string Category = "Other", bool IsBrowser = false);
+public sealed record SiteUsage(string Name, TimeSpan Time, string Category);
 public sealed record AlertItem(DateTime Time, string Kind, string Title, string Detail);
-public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays); // AppDays: minutes per day, by app id
-public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes);
+public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays, List<SiteUsage> Sites); // AppDays: minutes per day, by app id
+// Also used for websites (no icon, no limit). Key: what a category choice is saved under.
+public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
+    string Key = "", string Category = "Other");
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
-    DateTime? First = null, DateTime? Last = null); // First/Last: when the day's screen time started and ended
+    DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
 public static class Data
@@ -20,7 +23,7 @@ public static class Data
     {
         var dayStart = day.Date;
         var hours = new double[24];
-        var perApp = new Dictionary<long, (string Name, string? Icon, double Ms, int? Limit)>();
+        var perApp = new Dictionary<long, (string Name, string? Icon, double Ms, int? Limit, string Path)>();
         var perDay = new Dictionary<DateTime, double>(); // the 7 days before, for the average
         DateTime? first = null, last = null;
         var dbPath = Path.Combine(Dir, "sundial.db");
@@ -30,7 +33,7 @@ public static class Data
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path LIKE '%\Sundial.exe'
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path LIKE '%\Sundial.exe', a.path
             FROM sessions s JOIN apps a ON a.id = s.app_id LEFT JOIN limits l ON l.app_id = a.id
             WHERE s.end_ms > $from AND s.start_ms < $to
             """;
@@ -55,8 +58,8 @@ public static class Data
             if (inDay > 0 && !r.GetBoolean(6))
             {
                 var id = r.GetInt64(2);
-                var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0, r.IsDBNull(5) ? null : r.GetInt32(5)));
-                perApp[id] = (prev.Name, prev.Icon, prev.Ms + inDay * 60_000, prev.Limit);
+                var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0, r.IsDBNull(5) ? null : r.GetInt32(5), r.GetString(7)));
+                perApp[id] = (prev.Name, prev.Icon, prev.Ms + inDay * 60_000, prev.Limit, prev.Path);
             }
             // Sessions before the chosen day feed the average (split at midnight only roughly: by start date).
             if (start < dayStart)
@@ -64,8 +67,10 @@ public static class Data
         }
 
         r.Close();
+        var overrides = Overrides(db);
         var apps = perApp
-            .Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMilliseconds(kv.Value.Ms), kv.Value.Limit))
+            .Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMilliseconds(kv.Value.Ms), kv.Value.Limit,
+                Categories.ForApp(kv.Value.Path, kv.Value.Name, overrides), Sites.IsBrowser(kv.Value.Path)))
             .Where(a => a.Time >= TimeSpan.FromMinutes(1))
             .OrderByDescending(a => a.Time)
             .ToList();
@@ -78,7 +83,7 @@ public static class Data
         using (var a = cmd.ExecuteReader())
             while (a.Read()) alerts.Add(new AlertItem(Local(a.GetInt64(0)), a.GetString(1), a.GetString(2), a.GetString(3)));
 
-        return new DayData(total, hours, apps, avg, alerts, first, last);
+        return new DayData(total, hours, apps, avg, alerts, first, last, LoadSites(db, dayStart, 1, overrides));
     }
 
     static string DbPath => Path.Combine(Dir, "sundial.db");
@@ -96,14 +101,14 @@ public static class Data
     {
         from = from.Date;
         var perDay = new double[days];
-        var perApp = new Dictionary<long, (string Name, string? Icon, double Min)>();
+        var perApp = new Dictionary<long, (string Name, string? Icon, double Min, string Path)>();
         using var db = OpenRead();
         var appDays = new Dictionary<long, double[]>();
-        if (db == null) return new RangeData(perDay, [], appDays);
+        if (db == null) return new RangeData(perDay, [], appDays, []);
 
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, a.path LIKE '%\Sundial.exe'
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, a.path LIKE '%\Sundial.exe', a.path
             FROM sessions s JOIN apps a ON a.id = s.app_id
             WHERE s.end_ms > $from AND s.start_ms < $to
             """;
@@ -130,13 +135,16 @@ public static class Data
             }
             if (inRange > 0 && !self)
             {
-                var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0));
-                perApp[id] = (prev.Name, prev.Icon, prev.Min + inRange);
+                var prev = perApp.GetValueOrDefault(id, (r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), 0, r.GetString(6)));
+                perApp[id] = (prev.Name, prev.Icon, prev.Min + inRange, prev.Path);
             }
         }
-        var apps = perApp.Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMinutes(kv.Value.Min), null))
+        r.Close();
+        var overrides = Overrides(db);
+        var apps = perApp.Select(kv => new AppUsage(kv.Key, kv.Value.Name, kv.Value.Icon, TimeSpan.FromMinutes(kv.Value.Min), null,
+                Categories.ForApp(kv.Value.Path, kv.Value.Name, overrides), Sites.IsBrowser(kv.Value.Path)))
             .Where(a => a.Time >= TimeSpan.FromMinutes(1)).OrderByDescending(a => a.Time).ToList();
-        return new RangeData(perDay, apps, appDays);
+        return new RangeData(perDay, apps, appDays, LoadSites(db, from, days, overrides));
     }
 
     // Every app ever tracked (except Sundial), with today, the last 7 days and all time.
@@ -147,7 +155,7 @@ public static class Data
         if (db == null) return list;
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT a.id, a.name, a.icon, l.minutes,
+            SELECT a.id, a.name, a.icon, l.minutes, a.path,
                    COALESCE(SUM(CASE WHEN s.end_ms > $today THEN s.end_ms - MAX(s.start_ms, $today) END), 0),
                    COALESCE(SUM(CASE WHEN s.end_ms > $week THEN s.end_ms - MAX(s.start_ms, $week) END), 0),
                    COALESCE(SUM(s.end_ms - s.start_ms), 0),
@@ -155,17 +163,105 @@ public static class Data
             FROM apps a LEFT JOIN sessions s ON s.app_id = a.id LEFT JOIN limits l ON l.app_id = a.id
             WHERE a.path NOT LIKE '%\Sundial.exe'
             GROUP BY a.id
-            ORDER BY 7 DESC
+            ORDER BY 8 DESC
             """;
         cmd.Parameters.AddWithValue("$today", Ms(DateTime.Today));
         cmd.Parameters.AddWithValue("$week", Ms(DateTime.Today.AddDays(-6)));
+        var overrides = Overrides(db);
         using var r = cmd.ExecuteReader();
         while (r.Read())
-            list.Add(new AppTotal(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
-                TimeSpan.FromMilliseconds(r.GetInt64(4)), TimeSpan.FromMilliseconds(r.GetInt64(5)),
-                TimeSpan.FromMilliseconds(r.GetInt64(6)), Local(r.GetInt64(7)), r.IsDBNull(3) ? null : r.GetInt32(3)));
+        {
+            string path = r.GetString(4), name = r.GetString(1);
+            list.Add(new AppTotal(r.GetInt64(0), name, r.IsDBNull(2) ? null : r.GetString(2),
+                TimeSpan.FromMilliseconds(r.GetInt64(5)), TimeSpan.FromMilliseconds(r.GetInt64(6)),
+                TimeSpan.FromMilliseconds(r.GetInt64(7)), Local(r.GetInt64(8)), r.IsDBNull(3) ? null : r.GetInt32(3),
+                Categories.AppKey(path), Categories.ForApp(path, name, overrides)));
+        }
         return list;
     }
+
+    // Every website seen in a browser, like AllApps.
+    public static List<AppTotal> AllSites()
+    {
+        var list = new List<AppTotal>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return list;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                SELECT t.id, t.name,
+                       COALESCE(SUM(CASE WHEN s.end_ms > $today THEN s.end_ms - MAX(s.start_ms, $today) END), 0),
+                       COALESCE(SUM(CASE WHEN s.end_ms > $week THEN s.end_ms - MAX(s.start_ms, $week) END), 0),
+                       COALESCE(SUM(s.end_ms - s.start_ms), 0),
+                       COALESCE(MAX(s.end_ms), 0)
+                FROM sites t LEFT JOIN site_sessions s ON s.site_id = t.id
+                GROUP BY t.id
+                ORDER BY 5 DESC
+                """;
+            cmd.Parameters.AddWithValue("$today", Ms(DateTime.Today));
+            cmd.Parameters.AddWithValue("$week", Ms(DateTime.Today.AddDays(-6)));
+            var overrides = Overrides(db);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var name = r.GetString(1);
+                list.Add(new AppTotal(r.GetInt64(0), name, null, TimeSpan.FromMilliseconds(r.GetInt64(2)), TimeSpan.FromMilliseconds(r.GetInt64(3)),
+                    TimeSpan.FromMilliseconds(r.GetInt64(4)), Local(r.GetInt64(5)), null, Categories.SiteKey(name), Categories.ForSite(name, overrides)));
+            }
+        }
+        catch (SqliteException) { } // older agent without the tables yet
+        return list;
+    }
+
+    // Time per site over `days` days from `from`, busiest first.
+    static List<SiteUsage> LoadSites(SqliteConnection db, DateTime from, int days, IReadOnlyDictionary<string, string> overrides)
+    {
+        var perSite = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                SELECT s.start_ms, s.end_ms, t.name FROM site_sessions s JOIN sites t ON t.id = s.site_id
+                WHERE s.end_ms > $from AND s.start_ms < $to
+                """;
+            cmd.Parameters.AddWithValue("$from", Ms(from));
+            cmd.Parameters.AddWithValue("$to", Ms(from.AddDays(days)));
+            using var r = cmd.ExecuteReader();
+            var scratch = new double[24];
+            while (r.Read())
+            {
+                DateTime start = Local(r.GetInt64(0)), end = Local(r.GetInt64(1));
+                double m = 0;
+                for (int i = 0; i < days; i++) m += AddToHours(start, end, from.AddDays(i), scratch);
+                perSite[r.GetString(2)] = perSite.GetValueOrDefault(r.GetString(2)) + m;
+            }
+        }
+        catch (SqliteException) { return []; } // older agent without the tables yet
+        return perSite.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value)
+            .Select(kv => new SiteUsage(kv.Key, TimeSpan.FromMinutes(kv.Value), Categories.ForSite(kv.Key, overrides))).ToList();
+    }
+
+    // Category choices made on the Apps page, by key ("app:<path>", "site:<name>").
+    static Dictionary<string, string> Overrides(SqliteConnection db)
+    {
+        var d = new Dictionary<string, string>();
+        try
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT key, category FROM categories";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetString(0)] = r.GetString(1);
+        }
+        catch (SqliteException) { } // older agent without the table yet
+        return d;
+    }
+
+    public static void SetCategory(string key, string category) =>
+        Write("""
+            CREATE TABLE IF NOT EXISTS categories (key TEXT PRIMARY KEY, category TEXT NOT NULL);
+            INSERT INTO categories (key, category) VALUES ($k, $c) ON CONFLICT(key) DO UPDATE SET category = $c;
+            """, ("$k", key), ("$c", category));
 
     // Newest first. kind null = all kinds.
     public static List<AlertItem> AlertHistory(string? kind, int max = 500)

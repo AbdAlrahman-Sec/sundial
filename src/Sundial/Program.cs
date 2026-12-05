@@ -66,6 +66,16 @@ internal static class SelfTest
         Array.Clear(h);
         ok &= Data.AddToHours(day.AddHours(23.5), day.AddHours(25), day, h) == 30 && h[23] == 30; // runs past midnight
 
+        // Categories: browser time on a site moves to the site's category; a choice made on the Apps page wins.
+        var none = new Dictionary<string, string>();
+        ok &= Categories.ForApp(@"C:\x\Code.exe", "Visual Studio Code", none) == "Productivity"
+              && Categories.ForApp(@"D:\Steam\steamapps\common\Hades\Hades.exe", "Hades", none) == "Games"
+              && Categories.ForApp(@"C:\x\Code.exe", "Code", new Dictionary<string, string> { [Categories.AppKey(@"C:\x\Code.exe")] = "Games" }) == "Games";
+        var split = Categories.Split(
+            [new AppUsage(1, "Zen", null, TimeSpan.FromMinutes(60), null, "Other", true), new AppUsage(2, "Code", null, TimeSpan.FromMinutes(30), null, "Productivity")],
+            [new SiteUsage("YouTube", TimeSpan.FromMinutes(40), "Entertainment")]);
+        ok &= split.SequenceEqual([("Entertainment", TimeSpan.FromMinutes(40)), ("Productivity", TimeSpan.FromMinutes(30)), ("Other", TimeSpan.FromMinutes(20))]);
+
         Console.WriteLine(ok ? "selftest ok" : "selftest FAILED");
         return ok ? 0 : 1;
     }

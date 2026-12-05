@@ -1,31 +1,73 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Controls.Shapes;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
 public sealed record AppsRow(long Id, string Name, string Detail, bool IsOver, string Today, string Week, string All,
-    Bitmap? Icon, string Mono, int? Limit, double Used, double LimitAt, Thickness Separator);
-public sealed record AppsView(string Subtitle, List<AppsRow> Apps, bool HasApps, List<AppsRow> Idle, string IdleTitle, bool HasIdle,
+    Bitmap? Icon, string Mono, int? Limit, double Used, double LimitAt, Thickness Separator,
+    string Category, IBrush CatColor, string CatKey, bool CanLimit);
+public sealed record AppsView(string Title, string Subtitle, List<AppsRow> Apps, bool HasApps, List<AppsRow> Idle, string IdleTitle, bool HasIdle,
     string Empty, bool ShowEmpty);
 
-// Every app Sundial has seen, so a limit can be set even on one not used today.
+// Every app (or website) Sundial has seen, so a limit or category can be set even on one not used today.
 public partial class AppsPage : UserControl
 {
     List<AppTotal> _all = [];
     string _sort = "today"; // today, week, all or name
+    bool _sites;
 
     public AppsPage()
     {
         InitializeComponent();
         MarkSort();
+        ShowSites(false);
     }
 
     public void Load()
     {
-        _all = Data.AllApps();
+        _all = _sites ? Data.AllSites() : Data.AllApps();
         Show();
+    }
+
+    public void ShowSites(bool sites)
+    {
+        if (_sites != sites) Search.Text = "";
+        _sites = sites;
+        ModeApps.Classes.Set("on", !sites);
+        ModeSites.Classes.Set("on", sites);
+        Search.Watermark = sites ? "Search websites" : "Search apps";
+        NameCaption.Text = sites ? "WEBSITE" : "APP";
+    }
+
+    void OnMode(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode }) return;
+        ShowSites(mode == "sites");
+        Load();
+    }
+
+    // The category pill: a menu of the categories, saved at once.
+    void OnCategory(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: AppsRow row } b) return;
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var (name, color) in Categories.All)
+        {
+            var item = new MenuItem
+            {
+                Header = name,
+                Icon = new Ellipse { Width = 8, Height = 8, Fill = color },
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = name == row.Category,
+            };
+            item.Click += (_, _) => { Data.SetCategory(row.CatKey, name); Load(); };
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(b);
     }
 
     void OnSearch(object? sender, TextChangedEventArgs e) => Show();
@@ -82,14 +124,16 @@ public partial class AppsPage : UserControl
             if (value < 1) value = 0; // seconds only: an empty bar, like the "–" beside it
             return new AppsRow(a.Id, a.Name, detail, over, Dash(a.Today), Dash(a.Week), Dash(a.All),
                 Ui.Icon(a.IconFile), Ui.Mono(a.Name), a.LimitMinutes, value / max,
-                _sort == "today" && limit is { } x ? x.TotalMinutes / max : -1, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
+                _sort == "today" && limit is { } x ? x.TotalMinutes / max : -1, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0),
+                a.Category, Categories.ColorOf(a.Category), a.Key, !_sites);
         }
 
         int limited = _all.Count(a => a.LimitMinutes != null);
         var subtitle = $"{_all.Count} tracked" + (limited > 0 ? $" · {limited} with a daily limit" : "");
-        var empty = _all.Count == 0 ? "Nothing tracked yet." : q.Length > 0 ? $"No app matches “{q}”." : "Nothing used in this period.";
+        var empty = _all.Count == 0 ? (_sites ? "No websites yet. Sundial names them from your browser's window title." : "Nothing tracked yet.")
+            : q.Length > 0 ? $"No {(_sites ? "website" : "app")} matches “{q}”." : "Nothing used in this period.";
         var idleTitle = _sort switch { "week" => "Not used in the last 7 days", "all" => "Never used", _ => "Not used today" };
-        DataContext = new AppsView(subtitle, used.Select(Row).ToList(), used.Count > 0, idle.Select(Row).ToList(), idleTitle, idle.Count > 0,
+        DataContext = new AppsView(_sites ? "Websites" : "Apps", subtitle, used.Select(Row).ToList(), used.Count > 0, idle.Select(Row).ToList(), idleTitle, idle.Count > 0,
             empty, used.Count == 0);
     }
 

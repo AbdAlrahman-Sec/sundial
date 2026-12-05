@@ -34,6 +34,9 @@ internal static class SelfTest
                 st.Save([new Session("a", At(0), At(1))]);
                 st.Save([new Session("a", At(1), At(2)), new Session("b", At(2), At(3))]);
                 Check(st.SessionCount() == 2, "store merges a session split across flushes");
+                st.SaveSites([new Session("YouTube", At(0), At(1))]);
+                st.SaveSites([new Session("YouTube", At(1), At(2)), new Session("youtube", At(4), At(5))]);
+                Check(st.SiteSessionCount() == 2, "site sessions merge too");
 
                 // An app update moves it to a new versioned folder: still one app.
                 st.Save([new Session(@"C:\Apps\Claude_18.1.0.0_x64__abc\claude.exe", At(5), At(6)),
@@ -42,6 +45,27 @@ internal static class SelfTest
             }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");
+
+            // Sites from browser titles: the site name only.
+            foreach (var (title, site) in new (string, string?)[]
+            {
+                ("(66) waliiidr - Twitch — Zen Browser", "Twitch"),
+                ("(3) Some video - YouTube - Google Chrome", "YouTube"),
+                ("Inbox (12) - me@example.com - Gmail — Mozilla Firefox", "Gmail"),
+                ("python - How to sort - Stack Overflow - Personal - Microsoft\u200B Edge", "Stack Overflow"),
+                ("GitHub - owner/repo: a thing — Zen Browser", "GitHub"),
+                ("(5) Home / X - Google Chrome", "X"),
+                ("Why is this : r/programming — Zen Browser", "Reddit"),
+                ("A long article title | The Verge - Google Chrome", "The Verge"),
+                ("example.com — Mozilla Firefox", "example.com"),
+                ("New Tab — Zen Browser", null),
+                ("Zen Browser", null),
+                ("Secret - YouTube — Mozilla Firefox Private Browsing", null),
+                ("Just a page title - Google Chrome", null),
+            })
+                Check(Sites.FromTitle(title) == site, $"site: {title} → {Sites.FromTitle(title) ?? "null"}");
+            Check(Sites.IsBrowser(@"C:\Program Files\Zen Browser\zen.exe") && !Sites.IsBrowser(@"C:\x\msedgewebview2.exe"), "browsers");
+            Check(Sites.CategoryOf("youtube") == "Entertainment" && Sites.CategoryOf("nope") == null, "site category");
 
             // Store app logos: the plain variant nearest 64 px.
             Check(Icons.PickLogo(["AppList.png", "AppList.scale-200.png", "AppList.targetsize-64.png", "AppList.targetsize-64_altform-unplated.png",

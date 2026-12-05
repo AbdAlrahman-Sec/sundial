@@ -306,6 +306,8 @@
           </StackPanel>
 
         </Grid>
+
+        <local:Breakdown x:Name="DayBreakdown" />
       </StackPanel>
     </ScrollViewer>
   </Grid>

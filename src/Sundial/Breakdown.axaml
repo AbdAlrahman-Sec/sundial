@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.Breakdown"
+             x:DataType="local:BreakdownView">
+  <!-- Categories and websites, side by side: shared by the Day and Week pages. -->
+  <Grid ColumnDefinitions="*,22,1.35*">
+
+    <StackPanel>
+      <TextBlock Classes="h2" Text="Categories" />
+      <Border Classes="group" Padding="16,16,16,6">
+        <StackPanel>
+          <TextBlock Classes="muted" Margin="0,2,0,10" Text="Nothing tracked yet." IsVisible="{Binding !HasCategories}" />
+          <!-- One bar split by category; filled in code (proportional columns). -->
+          <Border CornerRadius="5" ClipToBounds="True" Height="10" IsVisible="{Binding HasCategories}">
+            <Grid x:Name="Bar" />
+          </Border>
+          <ItemsControl ItemsSource="{Binding Categories}" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:CatSlice">
+                <Grid ColumnDefinitions="10,10,*,Auto,14,60" Margin="0,7">
+                  <Ellipse Width="10" Height="10" Fill="{Binding Color}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Share}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="5" Text="{Binding Time}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <StackPanel Grid.Column="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="h2" Text="Websites" />
+        <Button Grid.Column="1" Classes="link" Click="OnSeeSites" Content="See all websites" Margin="0,-6,0,0" IsVisible="{Binding HasSites}" />
+      </Grid>
+      <Border Classes="group" Padding="16,0">
+        <Panel>
+          <TextBlock Classes="muted" Margin="0,18" TextWrapping="Wrap" IsVisible="{Binding !HasSites}"
+                     Text="No websites yet. Sundial names the site from your browser's window title, and never keeps the page title." />
+          <ItemsControl ItemsSource="{Binding Sites}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:SiteRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,12,110,12,64">
+                    <Panel Width="32" Height="32">
+                      <Border CornerRadius="8" Background="{Binding Color}" Opacity="0.16" />
+                      <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding Color}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Panel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Used}" Limit="-1"
+                                    Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
+                                    Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                    <TextBlock Grid.Column="6" Text="{Binding Time}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Panel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

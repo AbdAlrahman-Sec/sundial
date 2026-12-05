@@ -103,6 +103,7 @@ public partial class WeekPage : UserControl
         DataContext = new WeekView(range, title, Ui.Format(total), compare, arrow == "" ? null : Geometry.Parse(arrow),
             days, avg > TimeSpan.Zero, new Thickness(0, avgY, 0, 0), $"avg {Ui.Format(avg)}",
             apps, apps.Count > 0, facts.Select(f => new Fact(f.Item1, f.Item2, default)).ToList(), _start < thisWeek);
+        WeekBreakdown.Show(d.Apps, d.Sites);
     }
 
     void OnDay(object? sender, RoutedEventArgs e)

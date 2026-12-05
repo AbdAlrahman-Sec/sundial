@@ -9,8 +9,6 @@ public sealed class Store : IDisposable
     readonly SqliteConnection _db;
     readonly Func<string, (string Name, string? Icon)> _describe;
     readonly Dictionary<string, long> _appIds = new(StringComparer.OrdinalIgnoreCase);
-    // Last written row, so a session that continues across flushes extends that row instead of adding one.
-    long _lastRow = -1, _lastApp = -1, _lastEnd = -1;
 
     public Store(string path, Func<string, (string Name, string? Icon)> describe)
     {
@@ -55,6 +53,21 @@ public sealed class Store : IDisposable
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS sites (
+                id    INTEGER PRIMARY KEY,
+                name  TEXT NOT NULL UNIQUE COLLATE NOCASE
+            );
+            CREATE TABLE IF NOT EXISTS site_sessions (
+                id       INTEGER PRIMARY KEY,
+                site_id  INTEGER NOT NULL REFERENCES sites(id),
+                start_ms INTEGER NOT NULL,
+                end_ms   INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS site_sessions_start ON site_sessions(start_ms);
+            CREATE TABLE IF NOT EXISTS categories (
+                key      TEXT PRIMARY KEY,
+                category TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -96,7 +109,16 @@ public sealed class Store : IDisposable
         tx.Commit();
     }
 
-    public void Save(IReadOnlyList<Session> sessions)
+    public void Save(IReadOnlyList<Session> sessions) => Save(sessions, "sessions", "app_id", AppId, _apps);
+    // Sessions.App holds the site name here.
+    public void SaveSites(IReadOnlyList<Session> sessions) => Save(sessions, "site_sessions", "site_id", SiteId, _sites);
+
+    // Last written row, so a session that continues across saves extends that row instead of adding one.
+    sealed class Tail { public long Row = -1, Owner = -1, End = -1; }
+    readonly Tail _apps = new(), _sites = new();
+    readonly Dictionary<string, long> _siteIds = new(StringComparer.OrdinalIgnoreCase);
+
+    void Save(IReadOnlyList<Session> sessions, string table, string column, Func<string, long> idOf, Tail last)
     {
         if (sessions.Count == 0) return;
         using var tx = _db.BeginTransaction();
@@ -104,18 +126,18 @@ public sealed class Store : IDisposable
         {
             foreach (var s in sessions)
             {
-                long app = AppId(s.App), start = Ms(s.Start), end = Ms(s.End);
-                if (app == _lastApp && start == _lastEnd)
+                long owner = idOf(s.App), start = Ms(s.Start), end = Ms(s.End);
+                if (owner == last.Owner && start == last.End)
                 {
-                    Exec("UPDATE sessions SET end_ms = $e WHERE id = $id", ("$e", end), ("$id", _lastRow));
+                    Exec($"UPDATE {table} SET end_ms = $e WHERE id = $id", ("$e", end), ("$id", last.Row));
                 }
                 else
                 {
-                    _lastRow = Scalar("INSERT INTO sessions (app_id, start_ms, end_ms) VALUES ($a, $s, $e) RETURNING id",
-                        ("$a", app), ("$s", start), ("$e", end));
-                    _lastApp = app;
+                    last.Row = Scalar($"INSERT INTO {table} ({column}, start_ms, end_ms) VALUES ($a, $s, $e) RETURNING id",
+                        ("$a", owner), ("$s", start), ("$e", end));
+                    last.Owner = owner;
                 }
-                _lastEnd = end;
+                last.End = end;
             }
             tx.Commit();
         }
@@ -123,12 +145,20 @@ public sealed class Store : IDisposable
         {
             // The transaction rolls back, so forget ids that may no longer exist.
             _appIds.Clear();
-            _lastRow = _lastApp = _lastEnd = -1;
+            _siteIds.Clear();
+            last.Row = last.Owner = last.End = -1;
             throw;
         }
     }
 
+    long SiteId(string name)
+    {
+        if (_siteIds.TryGetValue(name, out var id)) return id;
+        return _siteIds[name] = Scalar("INSERT INTO sites (name) VALUES ($n) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id", ("$n", name));
+    }
+
     public long SessionCount() => Scalar("SELECT COUNT(*) FROM sessions");
+    public long SiteSessionCount() => Scalar("SELECT COUNT(*) FROM site_sessions");
     public long AppCount() => Scalar("SELECT COUNT(*) FROM apps");
 
     // Tracked time since local midnight (sessions that started before midnight are clipped).

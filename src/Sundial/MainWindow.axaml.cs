@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
         AlertsPage.Open += Navigate;
         WeekPage.Open += Navigate;
+        Breakdown.SeeSites += () => Navigate("sites");
         LimitButton.Changed += Reload;
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
@@ -53,6 +54,9 @@ public partial class MainWindow : Window
 
     void Navigate(string page)
     {
+        // "sites" is the Apps page on its Websites tab.
+        if (page is "apps" or "sites") AppsPage.ShowSites(page == "sites");
+        if (page == "sites") page = "apps";
         _page = page;
         foreach (var b in Nav.Children.OfType<Button>().Append(SettingsNav)) b.Classes.Set("on", (string?)b.Tag == page);
         DayPage.IsVisible = page == "day";
@@ -136,6 +140,7 @@ public partial class MainWindow : Window
         DataContext = new DayView(_day.ToString("dddd, d MMMM"), title, Ui.Format(d.Total), compare,
             arrow == "" ? null : Geometry.Parse(arrow), hours, facts, apps, apps.Count > 0, alerts, alerts.Count > 0,
             alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
+        DayBreakdown.Show(d.Apps, d.Sites ?? []);
     }
 
     void Sample()
