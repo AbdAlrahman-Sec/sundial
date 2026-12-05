@@ -9,7 +9,7 @@
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="local|SystemPage.by-cpu TextBlock.num.cpu, local|SystemPage.by-mem TextBlock.num.mem">
+    <Style Selector="local|SystemPage.by-cpu TextBlock.num.cpu, local|SystemPage.by-mem TextBlock.num.mem, local|SystemPage.by-gpu TextBlock.num.gpu">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
@@ -77,6 +77,36 @@
         </StackPanel>
       </Border>
 
+      <!-- Temperatures: what Windows reports without a driver -->
+      <StackPanel Spacing="10" IsVisible="{Binding HasTemps}">
+        <TextBlock Classes="h2" Text="Temperatures" />
+        <Border Classes="group" Padding="16,0">
+          <ItemsControl ItemsSource="{Binding Temps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TempRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                  <Grid ColumnDefinitions="220,16,*,20,170">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Kind}" />
+                    </StackPanel>
+                    <local:DayLine Grid.Column="2" Height="34" Points="{Binding Line}" IsVisible="{Binding ShowLine}"
+                                   Stroke="{DynamicResource Accent}" Track="{DynamicResource Sep}" />
+                    <StackPanel Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                 Foreground="{Binding ValueBrush}" />
+                      <TextBlock Classes="muted" FontSize="11" Text="{Binding Note}" HorizontalAlignment="Right" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="No CPU temperature: Windows only gives it to programs that install a kernel driver, and Sundial doesn't install one." />
+      </StackPanel>
+
       <!-- Each program's share -->
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
@@ -85,17 +115,20 @@
             <StackPanel Orientation="Horizontal">
               <Button x:Name="SortCpu" Classes="pill" Tag="cpu" Click="OnSort" Content="By CPU" />
               <Button x:Name="SortMem" Classes="pill" Tag="mem" Click="OnSort" Content="By memory" />
+              <Button x:Name="SortGpu" Classes="pill" Tag="gpu" Click="OnSort" Content="By GPU" />
             </StackPanel>
           </Border>
         </Grid>
         <Border Classes="group" Padding="16,0">
           <StackPanel>
-            <Grid ColumnDefinitions="32,12,*,16,140,16,72,12,72,16,84,12,84" Margin="0,12,0,8">
+            <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56" Margin="0,12,0,8">
               <TextBlock Grid.Column="2" Classes="caption" Text="PROGRAM" />
               <TextBlock Grid.Column="6" Classes="caption" Text="CPU" HorizontalAlignment="Right" ToolTip.Tip="Average share of the whole CPU" />
               <TextBlock Grid.Column="8" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Highest CPU in any 30 seconds" />
               <TextBlock Grid.Column="10" Classes="caption" Text="MEMORY" HorizontalAlignment="Right" ToolTip.Tip="Average memory" />
               <TextBlock Grid.Column="12" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Most memory at any moment" />
+              <TextBlock Grid.Column="14" Classes="caption" Text="GPU" HorizontalAlignment="Right" ToolTip.Tip="Average share of the GPU (3D engine)" />
+              <TextBlock Grid.Column="16" Classes="caption" Text="PEAK" HorizontalAlignment="Right" ToolTip.Tip="Highest GPU in any 30 seconds" />
             </Grid>
             <Border Height="0.5" Background="{DynamicResource Sep}" />
             <TextBlock Classes="muted" Margin="0,18" Text="{Binding Empty}" IsVisible="{Binding !HasRows}" TextWrapping="Wrap" />
@@ -103,7 +136,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:SysRow">
                   <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
-                    <Grid ColumnDefinitions="32,12,*,16,140,16,72,12,72,16,84,12,84">
+                    <Grid ColumnDefinitions="32,12,*,16,110,16,56,8,56,16,72,8,72,16,56,8,56">
                       <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
                         <Panel>
                           <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
@@ -123,6 +156,8 @@
                       <TextBlock Grid.Column="8" Classes="num" Text="{Binding CpuPeak}" />
                       <TextBlock Grid.Column="10" Classes="num mem" Text="{Binding Mem}" />
                       <TextBlock Grid.Column="12" Classes="num" Text="{Binding MemPeak}" />
+                      <TextBlock Grid.Column="14" Classes="num gpu" Text="{Binding Gpu}" />
+                      <TextBlock Grid.Column="16" Classes="num" Text="{Binding GpuPeak}" />
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -131,7 +166,7 @@
           </StackPanel>
         </Border>
         <TextBlock Classes="muted" TextWrapping="Wrap"
-                   Text="Saved every 30 seconds while Sundial runs, for every program at once, in front or not. CPU is a share of the whole processor; averages count the time a program was closed as zero." />
+                   Text="Saved every 30 seconds while Sundial runs, for every program at once, in front or not. CPU and GPU are shares of the whole processor and graphics card; averages count the time a program was closed as zero." />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

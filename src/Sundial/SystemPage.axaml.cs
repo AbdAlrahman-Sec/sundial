@@ -1,13 +1,17 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
-public sealed record SysRow(string Name, string Detail, Bitmap? Icon, string Mono, string Cpu, string CpuPeak, string Mem, string MemPeak,
+public sealed record SysRow(string Name, string Detail, Bitmap? Icon, string Mono, string Cpu, string CpuPeak, string Mem, string MemPeak, string Gpu, string GpuPeak,
     double Bar, Thickness Separator);
-public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty);
+public sealed record TempRow(string Name, string Kind, string Value, IBrush? ValueBrush, string Note,
+    IReadOnlyList<(TimeSpan At, double Value)> Line, bool ShowLine, Thickness Separator);
+public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty,
+    List<TempRow> Temps, bool HasTemps);
 
 // The machine and every program on it: CPU, memory and GPU over today or the last 7 days, from the agent's samples.
 public partial class SystemPage : UserControl
@@ -36,32 +40,49 @@ public partial class SystemPage : UserControl
             GpuLine.Show(sys.Points.Where(p => p.Gpu != null).Select(p => (p.At, p.Gpu!.Value)).ToList());
         }
 
+        double Key(ProgramUse p) => _sort switch { "cpu" => p.CpuAvg, "gpu" => p.GpuAvg, _ => p.MemAvg };
         // Tiny background helpers stay out of the list.
-        var shown = programs.Where(p => p.CpuAvg >= 0.0005 || p.MemAvg >= 30 << 20)
-            .OrderByDescending(p => _sort == "cpu" ? p.CpuAvg : p.MemAvg).Take(MaxRows).ToList();
-        double max = shown.Select(p => _sort == "cpu" ? p.CpuAvg : p.MemAvg).DefaultIfEmpty(1).Max();
+        var shown = programs.Where(p => p.CpuAvg >= 0.0005 || p.MemAvg >= 30 << 20 || p.GpuAvg >= 0.0005)
+            .OrderByDescending(Key).ThenByDescending(p => p.MemAvg).Take(MaxRows).ToList();
+        double max = shown.Select(Key).DefaultIfEmpty(1).Max();
         if (max <= 0) max = 1;
         var rows = shown.Select((p, i) => new SysRow(p.Name,
             p.IsWindows ? "Part of Windows" : p.Exe, Ui.Icon(p.IconFile), Ui.Mono(p.Name),
-            Pct(p.CpuAvg), Pct(p.CpuPeak), Bytes(p.MemAvg), Bytes(p.MemPeak),
-            (_sort == "cpu" ? p.CpuAvg : p.MemAvg) / max, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+            Pct(p.CpuAvg), Pct(p.CpuPeak), Bytes(p.MemAvg), Bytes(p.MemPeak), Pct(p.GpuAvg), Pct(p.GpuPeak),
+            Key(p) / max, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         string Sum(SysSummary? s) => s is { } v ? $"{v.Average * 100:0}% · peak {v.Peak * 100:0}%" : "–";
-        var heaviest = programs.Where(p => !p.IsWindows).MaxBy(p => p.MemAvg);
-        var facts = new List<(string, string)>
+        // The heaviest app on what the list is sorted by.
+        var heaviest = programs.Where(p => !p.IsWindows && Key(p) > 0).MaxBy(Key);
+        var (label, value) = _sort switch
         {
-            ("CPU", Sum(sys.Cpu)),
-            ("Memory", Sum(sys.Mem)),
-            ("GPU", Sum(sys.Gpu)),
-            ("Most memory", heaviest is { } h ? $"{h.Name} · {Bytes(h.MemAvg)}" : "–"),
+            "cpu" => ("Most CPU", heaviest is { } c ? $"{c.Name} · {Pct(c.CpuAvg)}" : "–"),
+            "gpu" => ("Most GPU", heaviest is { } g ? $"{g.Name} · {Pct(g.GpuAvg)}" : "–"),
+            _ => ("Most memory", heaviest is { } m ? $"{m.Name} · {Bytes(m.MemAvg)}" : "–"),
         };
+        var facts = new List<(string, string)> { ("CPU", Sum(sys.Cpu)), ("Memory", Sum(sys.Mem)), ("GPU", Sum(sys.Gpu)), (label, value) };
+
+        // Today: the latest reading (if fresh) and the day's line; 7 days: the average. Lines run 20-100 °C.
+        var temps = Data.Temps(from, to).Select((t, i) =>
+        {
+            bool fresh = DateTime.Now - t.LatestAt < TimeSpan.FromMinutes(2);
+            double shown = today ? t.Latest : t.Summary.Average;
+            bool hot = today && fresh && t.Latest >= (t.Kind == "gpu" ? 85 : 70);
+            return new TempRow(t.Name, t.Kind == "gpu" ? "Graphics card" : "Drive",
+                today && !fresh ? "–" : $"{shown:0}°C", Resource(hot ? "Alert" : "Text"),
+                $"{(today ? "Avg" : "7-day avg")} {t.Summary.Average:0}° · peak {t.Summary.Peak:0}° at {(today ? t.Summary.PeakAt.ToString("HH:mm") : t.Summary.PeakAt.ToString("ddd HH:mm"))}",
+                t.Points.Select(p => (p.At, (p.C - 20) / 80)).ToList(), today, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
+        }).ToList();
 
         var recorded = TimeSpan.FromSeconds(samples * 30.0);
         var subtitle = samples == 0 ? "Nothing recorded yet" : $"Recorded {Ui.Format(recorded)} {(today ? "today" : "in the last 7 days")}";
         DataContext = new SystemView(subtitle, facts.Select((f, i) => new Fact(f.Item1, f.Item2, new Thickness(i == 0 ? 0 : 0.5, 0, 0, 0))).ToList(),
             today, rows, rows.Count > 0,
-            "Nothing recorded yet. Sundial saves each program's CPU and memory every 30 seconds while it runs.");
+            "Nothing recorded yet. Sundial saves each program's CPU and memory every 30 seconds while it runs.",
+            temps, temps.Count > 0);
     }
+
+    IBrush? Resource(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;
 
     static string Pct(double v) => v <= 0 ? "–" : v < 0.001 ? "<0.1%" : v < 0.1 ? $"{v * 100:0.0}%" : $"{v * 100:0}%";
 
@@ -89,6 +110,8 @@ public partial class SystemPage : UserControl
         RangeWeek.Classes.Set("on", _range == "week");
         SortCpu.Classes.Set("on", _sort == "cpu");
         SortMem.Classes.Set("on", _sort == "mem");
+        SortGpu.Classes.Set("on", _sort == "gpu");
+        Classes.Set("by-gpu", _sort == "gpu");
         Classes.Set("by-cpu", _sort == "cpu");
         Classes.Set("by-mem", _sort == "mem");
     }

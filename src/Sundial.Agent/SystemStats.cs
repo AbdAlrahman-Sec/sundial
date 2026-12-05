@@ -36,8 +36,8 @@ public sealed unsafe partial class SystemStats : IDisposable
         return ((m.ullTotalPhys - m.ullAvailPhys) / Gb, m.ullTotalPhys / Gb);
     }
 
-    // null when this machine/driver does not expose GPU counters.
-    public double? Gpu()
+    // null when this machine/driver does not expose GPU counters. perProcess: filled with each process id's share, if given.
+    public double? Gpu(Dictionary<int, double>? perProcess = null)
     {
         if (_gpuQuery == 0 || PdhCollectQueryData(_gpuQuery) != 0) return null;
         uint size = 0, count;
@@ -49,9 +49,22 @@ public sealed unsafe partial class SystemStats : IDisposable
             double sum = 0;
             var items = (PDH_FMT_COUNTERVALUE_ITEM*)p;
             for (int i = 0; i < count; i++)
-                if (items[i].CStatus <= 1) sum += items[i].Value;
+            {
+                if (items[i].CStatus > 1) continue;
+                sum += items[i].Value;
+                // Instances read "pid_1234_luid_0x..._phys_0_eng_0_engtype_3D".
+                if (perProcess != null && Pid(new string((char*)items[i].Name)) is { } pid)
+                    perProcess[pid] = perProcess.GetValueOrDefault(pid) + items[i].Value / 100;
+            }
             return Math.Clamp(sum / 100, 0, 1);
         }
+    }
+
+    public static int? Pid(string instance)
+    {
+        if (!instance.StartsWith("pid_", StringComparison.Ordinal)) return null;
+        int end = instance.IndexOf('_', 4);
+        return end > 4 && int.TryParse(instance.AsSpan(4, end - 4), out var pid) ? pid : null;
     }
 
     public void Dispose()

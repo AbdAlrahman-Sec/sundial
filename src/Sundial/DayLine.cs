@@ -9,26 +9,26 @@ public sealed class DayLine : Control
 {
     public static readonly StyledProperty<IBrush?> StrokeProperty = AvaloniaProperty.Register<DayLine, IBrush?>(nameof(Stroke));
     public static readonly StyledProperty<IBrush?> TrackProperty = AvaloniaProperty.Register<DayLine, IBrush?>(nameof(Track));
+    public static readonly StyledProperty<IReadOnlyList<(TimeSpan At, double Value)>?> PointsProperty =
+        AvaloniaProperty.Register<DayLine, IReadOnlyList<(TimeSpan At, double Value)>?>(nameof(Points));
 
-    static DayLine() => AffectsRender<DayLine>(StrokeProperty, TrackProperty);
+    static DayLine() => AffectsRender<DayLine>(StrokeProperty, TrackProperty, PointsProperty);
+
+    // Settable from a binding, or through Show.
+    public IReadOnlyList<(TimeSpan At, double Value)>? Points { get => GetValue(PointsProperty); set => SetValue(PointsProperty, value); }
 
     public IBrush? Stroke { get => GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
     public IBrush? Track { get => GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
 
     static readonly TimeSpan Gap = TimeSpan.FromMinutes(12);
-    IReadOnlyList<(TimeSpan At, double Value)> _points = [];
-
     // At: time since the day's midnight.
-    public void Show(IReadOnlyList<(TimeSpan At, double Value)> points)
-    {
-        _points = points;
-        InvalidateVisual();
-    }
+    public void Show(IReadOnlyList<(TimeSpan At, double Value)> points) => Points = points;
 
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width, h = Bounds.Height, pad = 2;
         if (Track != null) ctx.DrawLine(new Pen(Track, 1), new Point(0, h - 0.5), new Point(w, h - 0.5));
+        var _points = Points ?? [];
         if (_points.Count == 0 || Stroke == null) return;
 
         Point At((TimeSpan At, double Value) p) => new(p.At.TotalHours / 24 * w, pad + (1 - Math.Clamp(p.Value, 0, 1)) * (h - 2 * pad));

@@ -41,6 +41,7 @@ internal static unsafe class Program
     static HashSet<string> _limited = new();
     static Dictionary<string, string> _appsByExe = new();
     static readonly SystemStats Sys = new();
+    static readonly Temps Temps = new();
     static Dictionary<string, int> _categoryLimits = new();
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
@@ -68,6 +69,12 @@ internal static unsafe class Program
                     var address = AddressBar.ReadOnce(p.MainWindowHandle, Sites.IsGecko(path));
                     Console.WriteLine($"{p.ProcessName}: {address} → {Sites.FromAddress(address, p.MainWindowTitle) ?? "no site"}");
                 }
+            return 0;
+        }
+        if (args.Contains("--temps")) // dev check: every temperature Sundial can read
+        {
+            using var t = new Temps();
+            foreach (var (kind, sensor, c) in t.Read()) Console.WriteLine($"{kind} {sensor}: {c:0.0} C");
             return 0;
         }
         if (args.Contains("--open")) // dev check: the apps that count as open right now
@@ -229,7 +236,12 @@ internal static unsafe class Program
         {
             var programs = Sampler.Sample(now);
             var (used, total) = Memory();
-            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, Sys.Gpu()); _store.SaveProgramHour(now, programs); }
+            var gpuByPid = new Dictionary<int, double>();
+            var gpu = Sys.Gpu(gpuByPid);
+            var gpuByName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (pid, share) in gpuByPid)
+                if (Sampler.Names.TryGetValue(pid, out var pname)) gpuByName[pname] = gpuByName.GetValueOrDefault(pname) + share;
+            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, gpu); _store.SaveProgramHour(now, programs, gpuByName); _store.SaveTemps(now, Temps.Read()); }
             catch (SqliteException e) { Log(e); }
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);

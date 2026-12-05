@@ -96,7 +96,16 @@ public sealed class Store : IDisposable
                 cpu_peak REAL NOT NULL,
                 mem_sum  REAL NOT NULL,
                 mem_peak INTEGER NOT NULL,
+                gpu_sum  REAL NOT NULL DEFAULT 0,
+                gpu_peak REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY (hour_ms, name)
+            );
+            CREATE TABLE IF NOT EXISTS temps (
+                t_ms   INTEGER NOT NULL,
+                kind   TEXT NOT NULL,
+                sensor TEXT NOT NULL,
+                c      REAL NOT NULL,
+                PRIMARY KEY (t_ms, sensor)
             );
             CREATE TABLE IF NOT EXISTS program_samples (
                 hour_ms INTEGER PRIMARY KEY,
@@ -110,6 +119,9 @@ public sealed class Store : IDisposable
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         MergeVersions();
+        // Tables from before GPU per program: add the columns.
+        try { Exec("ALTER TABLE program_hours ADD COLUMN gpu_sum REAL NOT NULL DEFAULT 0; ALTER TABLE program_hours ADD COLUMN gpu_peak REAL NOT NULL DEFAULT 0;"); }
+        catch (SqliteException) { } // already there
         // Program totals from the first build had no sample counts, so they can't be averaged: start that history over, once.
         if (Scalar("SELECT COUNT(*) FROM settings WHERE key = 'program_history' AND value = '2'") == 0)
             Exec("""
@@ -256,30 +268,41 @@ public sealed class Store : IDisposable
     // Each program's CPU and memory, added into hourly totals: an average is the sum over the hour divided by the
     // samples taken that hour (program_samples), so a program that was closed counts as 0 for those samples.
     // Tiny programs are skipped to keep it small.
-    public void SaveProgramHour(DateTime now, IEnumerable<(string Name, double Cpu, long Mem)> programs)
+    public void SaveProgramHour(DateTime now, IEnumerable<(string Name, double Cpu, long Mem)> programs, IReadOnlyDictionary<string, double>? gpu = null)
     {
         long hour = Ms(new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc));
         using var tx = _db.BeginTransaction();
         Exec("INSERT INTO program_samples (hour_ms, n) VALUES ($h, 1) ON CONFLICT (hour_ms) DO UPDATE SET n = n + 1", ("$h", hour));
         foreach (var (name, cpu, mem) in programs)
         {
-            if (mem < 20L << 20 && cpu < 0.001) continue;
+            double g = gpu?.GetValueOrDefault(name) ?? 0;
+            if (mem < 20L << 20 && cpu < 0.001 && g < 0.001) continue;
             Exec("""
-                INSERT INTO program_hours (hour_ms, name, cpu_sum, cpu_peak, mem_sum, mem_peak) VALUES ($h, $n, $c, $c, $m, $m)
+                INSERT INTO program_hours (hour_ms, name, cpu_sum, cpu_peak, mem_sum, mem_peak, gpu_sum, gpu_peak) VALUES ($h, $n, $c, $c, $m, $m, $g, $g)
                 ON CONFLICT (hour_ms, name) DO UPDATE SET cpu_sum = cpu_sum + $c, cpu_peak = MAX(cpu_peak, $c),
-                    mem_sum = mem_sum + $m, mem_peak = MAX(mem_peak, $m)
-                """, ("$h", hour), ("$n", name), ("$c", cpu), ("$m", mem));
+                    mem_sum = mem_sum + $m, mem_peak = MAX(mem_peak, $m), gpu_sum = gpu_sum + $g, gpu_peak = MAX(gpu_peak, $g)
+                """, ("$h", hour), ("$n", name), ("$c", cpu), ("$m", mem), ("$g", g));
         }
         tx.Commit();
     }
 
+    public void SaveTemps(DateTime now, IEnumerable<(string Kind, string Sensor, double Celsius)> temps)
+    {
+        using var tx = _db.BeginTransaction();
+        foreach (var (kind, sensor, c) in temps)
+            Exec("INSERT OR REPLACE INTO temps (t_ms, kind, sensor, c) VALUES ($t, $k, $s, $c)", ("$t", Ms(now)), ("$k", kind), ("$s", sensor), ("$c", c));
+        tx.Commit();
+    }
+
+    public long TempCount() => Scalar("SELECT COUNT(*) FROM temps");
+
     public long ProgramSamples() => Scalar("SELECT COALESCE(SUM(n), 0) FROM program_samples");
 
-    public (double Cpu, long Mem) ProgramHour(DateTime hourUtc, string name)
+    public (double Cpu, long Mem, double Gpu) ProgramHour(DateTime hourUtc, string name)
     {
-        using var c = Cmd("SELECT cpu_sum, mem_peak FROM program_hours WHERE hour_ms = $h AND name = $n", [("$h", Ms(hourUtc)), ("$n", name)]);
+        using var c = Cmd("SELECT cpu_sum, mem_peak, gpu_sum FROM program_hours WHERE hour_ms = $h AND name = $n", [("$h", Ms(hourUtc)), ("$n", name)]);
         using var r = c.ExecuteReader();
-        return r.Read() ? (r.GetDouble(0), r.GetInt64(1)) : (0, 0);
+        return r.Read() ? (r.GetDouble(0), r.GetInt64(1), r.GetDouble(2)) : (0, 0, 0);
     }
 
     // shortcut: keeps 90 days of history (~2,900 machine samples and ~2,500 program-hours a day); make it a setting if anyone wants longer.
@@ -288,6 +311,7 @@ public sealed class Store : IDisposable
         Exec("DELETE FROM system WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
         Exec("DELETE FROM program_hours WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
         Exec("DELETE FROM program_samples WHERE hour_ms < $t", ("$t", Ms(now.AddDays(-90))));
+        Exec("DELETE FROM temps WHERE t_ms < $t", ("$t", Ms(now.AddDays(-90))));
     }
 
     public long SystemCount() => Scalar("SELECT COUNT(*) FROM system");

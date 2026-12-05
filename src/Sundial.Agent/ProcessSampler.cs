@@ -13,6 +13,9 @@ public sealed unsafe partial class ProcessSampler
     readonly Dictionary<(nint Pid, long Created), long> _prevCpu = new();
     DateTime _prevTime;
 
+    // Process id -> program name, from the last Sample: to put other per-process numbers (GPU) under the same names.
+    public Dictionary<int, string> Names { get; } = new();
+
     // Per program name: share of the whole machine's CPU since the last call, and private working set in bytes.
     public List<(string Name, double Cpu, long Mem)> Sample(DateTime now)
     {
@@ -28,6 +31,7 @@ public sealed unsafe partial class ProcessSampler
         double elapsed = (now - _prevTime).Ticks * (double)Environment.ProcessorCount; // CPU times are in 100 ns ticks
         bool first = _prevTime == default;
         var seen = new Dictionary<(nint, long), long>(_prevCpu.Count);
+        Names.Clear();
 
         fixed (byte* start = _buf)
         {
@@ -44,6 +48,7 @@ public sealed unsafe partial class ProcessSampler
                     char* namePtr = *(char**)(p + 0x40);
                     string name = namePtr == null ? "System" : new string(namePtr, 0, nameLen / 2);
 
+                    Names[(int)pid] = name;
                     var key = (pid, created);
                     seen[key] = cpu;
                     double share = !first && _prevCpu.TryGetValue(key, out var before) && elapsed > 0

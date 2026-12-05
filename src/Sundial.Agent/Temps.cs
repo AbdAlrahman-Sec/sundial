@@ -1,0 +1,140 @@
+using System.Runtime.InteropServices;
+
+namespace Sundial.Agent;
+
+// Temperatures Windows hands out without a kernel driver: each GPU (the number Task Manager shows) and each drive
+// that reports one (NVMe, most SATA SSDs). CPU temperature needs a driver reading the processor's registers, so it isn't here.
+public sealed unsafe partial class Temps : IDisposable
+{
+    readonly List<(uint Handle, string Name)> _gpus = [];
+    readonly List<(int Index, string Name)> _drives = [];
+
+    public Temps()
+    {
+        try { OpenGpus(); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+        for (int i = 0; i < 16; i++)
+            if (DriveName(i) is { } name) _drives.Add((i, name));
+    }
+
+    // Every sensor that answered: kind ("gpu" or "drive"), name, °C.
+    public List<(string Kind, string Sensor, double Celsius)> Read()
+    {
+        var list = new List<(string, string, double)>();
+        foreach (var (h, name) in _gpus)
+            if (GpuTemp(h) is { } c) list.Add(("gpu", name, c));
+        foreach (var (i, name) in _drives)
+            if (DriveTemp(i) is { } c) list.Add(("drive", name, c));
+        return list;
+    }
+
+    // ---- GPU: D3DKMT adapter performance data (Windows 10 2004+, WDDM 2.4+) ----
+
+    const int KMTQAITYPE_ADAPTERREGISTRYINFO = 8, KMTQAITYPE_ADAPTERPERFDATA = 62;
+
+    [StructLayout(LayoutKind.Sequential)] struct ADAPTERINFO { public uint hAdapter; public long Luid; public uint NumOfSources; public int Precise; }
+    [StructLayout(LayoutKind.Sequential)] struct ENUMADAPTERS2 { public uint NumAdapters; public ADAPTERINFO* pAdapters; }
+    [StructLayout(LayoutKind.Sequential)] struct QUERYADAPTERINFO { public uint hAdapter; public int Type; public void* pData; public uint DataSize; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct PERFDATA
+    {
+        public uint PhysicalAdapterIndex;
+        public ulong MemoryFrequency, MaxMemoryFrequency, MaxMemoryFrequencyOC, MemoryBandwidth, PCIEBandwidth;
+        public uint FanRPM, Power, Temperature; // Temperature in tenths of a degree
+        public byte PowerStateOverride;
+    }
+
+    void OpenGpus()
+    {
+        var e = new ENUMADAPTERS2();
+        if (D3DKMTEnumAdapters2(&e) != 0 || e.NumAdapters == 0) return;
+        var infos = new ADAPTERINFO[e.NumAdapters];
+        fixed (ADAPTERINFO* p = infos)
+        {
+            e.pAdapters = p;
+            if (D3DKMTEnumAdapters2(&e) != 0) return;
+        }
+        var seen = new HashSet<string>();
+        foreach (var a in infos.Take((int)e.NumAdapters))
+        {
+            // Only adapters that report a temperature (not Microsoft Basic Render, not a GPU without the counter).
+            if (GpuTemp(a.hAdapter) is null) { Close(a.hAdapter); continue; }
+            var name = AdapterName(a.hAdapter) ?? "GPU";
+            if (!seen.Add(name)) name += $" ({seen.Count})";
+            _gpus.Add((a.hAdapter, name));
+        }
+    }
+
+    static double? GpuTemp(uint adapter)
+    {
+        var d = new PERFDATA();
+        var q = new QUERYADAPTERINFO { hAdapter = adapter, Type = KMTQAITYPE_ADAPTERPERFDATA, pData = &d, DataSize = (uint)sizeof(PERFDATA) };
+        return D3DKMTQueryAdapterInfo(&q) == 0 && d.Temperature > 0 ? d.Temperature / 10.0 : null;
+    }
+
+    static string? AdapterName(uint adapter)
+    {
+        var buf = new char[260 * 4]; // AdapterString, BiosString, DacType, ChipType
+        fixed (char* p = buf)
+        {
+            var q = new QUERYADAPTERINFO { hAdapter = adapter, Type = KMTQAITYPE_ADAPTERREGISTRYINFO, pData = p, DataSize = (uint)(buf.Length * 2) };
+            if (D3DKMTQueryAdapterInfo(&q) != 0) return null;
+            var s = new string(p).Trim();
+            return s.Length > 0 ? s : null;
+        }
+    }
+
+    static void Close(uint adapter) { uint h = adapter; D3DKMTCloseAdapter(&h); }
+
+    // ---- Drives: IOCTL_STORAGE_QUERY_PROPERTY, opened with no access rights (no admin needed) ----
+
+    const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    const int StorageDeviceProperty = 0, StorageDeviceTemperatureProperty = 52;
+
+    static string? DriveName(int index)
+    {
+        var buf = Query(index, StorageDeviceProperty, 1024);
+        if (buf == null || buf.Length < 28) return null;
+        int product = BitConverter.ToInt32(buf, 16); // STORAGE_DEVICE_DESCRIPTOR.ProductIdOffset
+        if (product <= 0 || product >= buf.Length) return null;
+        int end = Array.IndexOf(buf, (byte)0, product);
+        var name = System.Text.Encoding.ASCII.GetString(buf, product, (end < 0 ? buf.Length : end) - product).Trim();
+        return DriveTemp(index) == null ? null : name.Length > 0 ? name : $"Drive {index}";
+    }
+
+    static double? DriveTemp(int index)
+    {
+        // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: 24-byte header (InfoCount at 12), then 16-byte entries (Temperature at +2).
+        var buf = Query(index, StorageDeviceTemperatureProperty, 24 + 16 * 4);
+        if (buf == null || buf.Length < 40 || BitConverter.ToUInt16(buf, 12) == 0) return null;
+        short c = BitConverter.ToInt16(buf, 24 + 2);
+        return c is > 0 and < 150 ? c : null;
+    }
+
+    static byte[]? Query(int index, int property, int size)
+    {
+        var h = CreateFileW($@"\\.\PhysicalDrive{index}", 0, 3, 0, 3, 0, 0); // no access, share read/write, open existing
+        if (h == -1) return null;
+        try
+        {
+            var buf = new byte[size];
+            int* query = stackalloc int[3] { property, 0, 0 }; // STORAGE_PROPERTY_QUERY: PropertyId, PropertyStandardQuery
+            fixed (byte* p = buf)
+                return DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, query, 12, p, (uint)size, out var got, 0) != 0 && got > 0 ? buf[..(int)got] : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    public void Dispose()
+    {
+        foreach (var (h, _) in _gpus) Close(h);
+        _gpus.Clear();
+    }
+
+    [LibraryImport("gdi32.dll")] private static partial int D3DKMTEnumAdapters2(ENUMADAPTERS2* e);
+    [LibraryImport("gdi32.dll")] private static partial int D3DKMTQueryAdapterInfo(QUERYADAPTERINFO* q);
+    [LibraryImport("gdi32.dll")] private static partial int D3DKMTCloseAdapter(uint* h);
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+    [LibraryImport("kernel32.dll")] private static partial int DeviceIoControl(nint h, uint code, void* inBuf, uint inSize, void* outBuf, uint outSize, out uint returned, nint overlapped);
+    [LibraryImport("kernel32.dll")] private static partial int CloseHandle(nint h);
+}

@@ -94,6 +94,11 @@ internal static class SelfTest
         ok &= sys.Points.Count == 2 && Math.Abs(sys.Points[0].Cpu - 0.3) < 1e-9 && sys.Points[0].Gpu == 0.3
               && sys.Cpu!.Peak == 0.9 && sys.Cpu.PeakAt == d0.AddHours(14) && Math.Abs(sys.Gpu!.Average - 0.2) < 1e-9;
 
+        // Temperatures: GPUs first, the latest reading and the peak with its time.
+        var temps = Data.SummarizeTemps(d0, [("drive", "SSD", d0.AddHours(9), 40), ("gpu", "RTX", d0.AddHours(9), 50), ("gpu", "RTX", d0.AddHours(10), 70), ("gpu", "RTX", d0.AddHours(11), 60)]);
+        ok &= temps.Count == 2 && temps[0].Name == "RTX" && temps[0].Latest == 60 && temps[0].Summary.Peak == 70
+              && temps[0].Summary.PeakAt == d0.AddHours(10) && temps[0].Summary.Average == 60 && temps[0].Points.Count == 3;
+
         Console.WriteLine(ok ? "selftest ok" : "selftest FAILED");
         return ok ? 0 : 1;
     }

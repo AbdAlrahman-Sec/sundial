@@ -12,7 +12,9 @@ public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan T
 // The machine over a day, from the agent's 30 s samples. Points: 5-minute averages; peaks from the raw samples.
 public sealed record SystemDay(List<SysPoint> Points, SysSummary? Cpu, SysSummary? Mem, SysSummary? Gpu);
 public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu); // At: since midnight
-public sealed record ProgramUse(string Name, string? IconFile, string Exe, bool IsWindows, double CpuAvg, double CpuPeak, double MemAvg, long MemPeak);
+public sealed record ProgramUse(string Name, string? IconFile, string Exe, bool IsWindows, double CpuAvg, double CpuPeak, double MemAvg, long MemPeak,
+    double GpuAvg = 0, double GpuPeak = 0);
+public sealed record TempSensor(string Kind, string Name, double Latest, DateTime LatestAt, SysSummary Summary, List<(TimeSpan At, double C)> Points);
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
@@ -490,6 +492,35 @@ public static class Data
         return SummarizeSystem(from, raw);
     }
 
+    // Each temperature sensor over a period: latest reading, average and peak, 5-minute averages (At: since `from`).
+    public static List<TempSensor> Temps(DateTime from, DateTime to)
+    {
+        var raw = new List<(string Kind, string Sensor, DateTime T, double C)>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return [];
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT kind, sensor, t_ms, c FROM temps WHERE t_ms >= $from AND t_ms < $to ORDER BY t_ms";
+            cmd.Parameters.AddWithValue("$from", Ms(from));
+            cmd.Parameters.AddWithValue("$to", Ms(to));
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) raw.Add((r.GetString(0), r.GetString(1), Local(r.GetInt64(2)), r.GetDouble(3)));
+        }
+        catch (SqliteException) { return []; } // an agent from before temperatures: no table yet
+        return SummarizeTemps(from, raw);
+    }
+
+    public static List<TempSensor> SummarizeTemps(DateTime from, List<(string Kind, string Sensor, DateTime T, double C)> raw) =>
+        raw.GroupBy(s => (s.Kind, s.Sensor)).OrderBy(g => g.Key.Kind == "gpu" ? 0 : 1).ThenBy(g => g.Key.Sensor).Select(g =>
+        {
+            var peak = g.MaxBy(s => s.C);
+            var last = g.Last();
+            var points = g.GroupBy(s => (int)((s.T - from).TotalMinutes / 5))
+                .Select(b => (TimeSpan.FromMinutes(b.Key * 5 + 2.5), b.Average(s => s.C))).ToList();
+            return new TempSensor(g.Key.Kind, g.Key.Sensor, last.C, last.T, new SysSummary(g.Average(s => s.C), peak.C, peak.T), points);
+        }).ToList();
+
     // Windows' own processes, named so they read as what they are.
     static readonly Dictionary<string, string> WindowsNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -527,7 +558,7 @@ public static class Data
             using (var c = db.CreateCommand())
             {
                 c.CommandText = """
-                    SELECT name, SUM(cpu_sum), MAX(cpu_peak), SUM(mem_sum), MAX(mem_peak) FROM program_hours
+                    SELECT name, SUM(cpu_sum), MAX(cpu_peak), SUM(mem_sum), MAX(mem_peak), SUM(gpu_sum), MAX(gpu_peak) FROM program_hours
                     WHERE hour_ms >= $from AND hour_ms < $to GROUP BY name
                     """;
                 c.Parameters.AddWithValue("$from", Ms(from));
@@ -539,7 +570,7 @@ public static class Data
                     bool known = apps.TryGetValue(exe, out var app);
                     var name = known ? app.Name : WindowsNames.GetValueOrDefault(exe) ?? Path.GetFileNameWithoutExtension(exe);
                     list.Add(new ProgramUse(name, known ? app.Icon : null, exe, WindowsNames.ContainsKey(exe) && !known,
-                        r.GetDouble(1) / samples, r.GetDouble(2), r.GetDouble(3) / samples, r.GetInt64(4)));
+                        r.GetDouble(1) / samples, r.GetDouble(2), r.GetDouble(3) / samples, r.GetInt64(4), r.GetDouble(5) / samples, r.GetDouble(6)));
                 }
             }
         }
