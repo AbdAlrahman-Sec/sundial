@@ -129,9 +129,20 @@
     </Grid>
 
     <!-- Actions -->
-    <Grid ColumnDefinitions="*,10,*">
+    <Grid ColumnDefinitions="*,10,*,10,34">
       <Button Classes="flat" Content="{Binding PauseLabel}" IsEnabled="{Binding AgentRunning}" Click="OnPause" />
       <Button Grid.Column="2" Classes="primary" Content="Open Sundial" Click="OnOpen" />
+      <Button Grid.Column="4" Classes="flat" Padding="0" ToolTip.Tip="More">
+        <Path Data="M3,8 L3.01,8 M8,8 L8.01,8 M13,8 L13.01,8" Stroke="{DynamicResource Text}" StrokeThickness="2.2"
+              StrokeLineCap="Round" Width="16" Height="16" />
+        <Button.Flyout>
+          <MenuFlyout Placement="TopEdgeAlignedRight">
+            <MenuItem Header="Open data folder" Click="OnFolder" />
+            <Separator />
+            <MenuItem Header="Quit Sundial" Click="OnQuit" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
     </Grid>
   </StackPanel>
 </Window>

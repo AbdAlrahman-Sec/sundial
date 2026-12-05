@@ -56,6 +56,13 @@ public partial class App : Application
         _popupWindow.Toggle();
     }
 
+    // Stops tracking (the agent saves its last minute first) and closes the UI.
+    public static void QuitAll()
+    {
+        Agent.Quit();
+        _desktop?.Shutdown();
+    }
+
     public static void Touch() => _lastUse = DateTime.UtcNow;
 
     static void ExitIfIdle()

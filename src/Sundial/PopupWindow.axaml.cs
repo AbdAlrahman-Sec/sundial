@@ -112,6 +112,14 @@ public partial class PopupWindow : Window
 
     void OnOpen(object? sender, RoutedEventArgs e) => App.ShowDashboard();
 
+    void OnFolder(object? sender, RoutedEventArgs e)
+    {
+        HidePopup();
+        System.Diagnostics.Process.Start("explorer.exe", Data.Dir)?.Dispose();
+    }
+
+    void OnQuit(object? sender, RoutedEventArgs e) => App.QuitAll();
+
     protected override void OnClosed(EventArgs e)
     {
         _live.Stop();

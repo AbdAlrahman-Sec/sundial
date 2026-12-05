@@ -35,10 +35,11 @@ public static class Ui
 // Talks to the tray agent through its hidden window. null = agent not running.
 public static partial class Agent
 {
-    const uint WM_APP = 0x8000, WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3;
+    const uint WM_APP = 0x8000, WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4;
 
     public static bool? IsPaused() => Send(WM_QUERY_PAUSE);
     public static bool? TogglePause() => Send(WM_TOGGLE_PAUSE);
+    public static void Quit() => Send(WM_QUIT_AGENT);
 
     static bool? Send(uint msg)
     {

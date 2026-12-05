@@ -10,8 +10,8 @@ namespace Sundial.Agent;
 internal static unsafe class Program
 {
     const uint WM_TRAY = WM_APP + 1;
-    // Sent by the Sundial app (popup's Pause button). Both return 1 if tracking is paused.
-    const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3;
+    // Sent by the Sundial app (popup buttons). Pause messages return 1 if tracking is paused.
+    const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4;
     const nuint TickTimer = 1;
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
     static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(5);
@@ -109,7 +109,9 @@ internal static unsafe class Program
                 case WM_TRAY:
                     var ev = (uint)(lParam & 0xFFFF);
                     if (ev == WM_LBUTTONUP) OpenUi(popup: true);
-                    if (ev == WM_RBUTTONUP) ShowMenu();
+                    // Right-click opens the app; Shift+right-click keeps the plain menu as a fallback.
+                    if (ev == WM_RBUTTONUP)
+                        if (GetKeyState(VK_SHIFT) < 0) ShowMenu(); else OpenUi(popup: false);
                     if (ev == NIN_BALLOONUSERCLICK) OpenUi(popup: false);
                     return 0;
                 case WM_WTSSESSION_CHANGE:
@@ -129,6 +131,9 @@ internal static unsafe class Program
                     return Tracker.Paused ? 1 : 0;
                 case WM_QUERY_PAUSE:
                     return Tracker.Paused ? 1 : 0;
+                case WM_QUIT_AGENT:
+                    DestroyWindow(_hwnd);
+                    return 0;
                 case WM_DESTROY:
                     PostQuitMessage(0);
                     return 0;

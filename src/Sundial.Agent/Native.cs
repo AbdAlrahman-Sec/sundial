@@ -93,6 +93,8 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial int GetCursorPos(POINT* p);
     [LibraryImport("user32.dll")] public static partial int SetForegroundWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int AllowSetForegroundWindow(int pid);
+    [LibraryImport("user32.dll")] public static partial short GetKeyState(int vk);
+    public const int VK_SHIFT = 0x10;
     [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int index);
     [LibraryImport("user32.dll")] public static partial int DestroyIcon(nint icon);
     [LibraryImport("user32.dll")] public static partial int GetIconInfo(nint icon, ICONINFO* info);
