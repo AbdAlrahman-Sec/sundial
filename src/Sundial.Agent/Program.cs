@@ -200,7 +200,7 @@ internal static unsafe class Program
     static void CheckLimit(DateTime now)
     {
         var app = Tracker.CurrentApp;
-        if (app == null || _locked || !_limited.Contains(app)) return;
+        if (app == null || _locked || !_limited.Contains(Store.Key(app))) return;
         if (_store.LimitStatus(app) is not { } st) return;
 
         var used = st.Used + Tracker.UnsavedFor(app, now);

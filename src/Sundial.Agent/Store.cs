@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
 namespace Sundial.Agent;
@@ -61,6 +62,38 @@ public sealed class Store : IDisposable
             );
             """);
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
+        MergeVersions();
+    }
+
+    // Store apps and self-updating apps live in versioned folders (Claude_18.35363.2.0_x64__..., Discord\app-1.0.9271):
+    // ignore the version so an update stays the same app. Only folders change; the exe name is kept.
+    public static string Key(string path)
+    {
+        var dir = Path.GetDirectoryName(path);
+        return string.IsNullOrEmpty(dir) ? path : Path.Combine(Regex.Replace(dir, @"\d+(\.\d+)+", "*"), Path.GetFileName(path));
+    }
+
+    // Apps saved before Key existed: rename them to their key, folding versions of one app into a single row.
+    void MergeVersions()
+    {
+        var rows = new List<(long Id, string Path)>();
+        using (var c = Cmd("SELECT id, path FROM apps", []))
+        using (var r = c.ExecuteReader())
+            while (r.Read()) rows.Add((r.GetInt64(0), r.GetString(1)));
+
+        using var tx = _db.BeginTransaction();
+        foreach (var (id, path) in rows)
+        {
+            var key = Key(path);
+            if (key == path) continue;
+            var target = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $k), -1)", ("$k", key));
+            if (target < 0) { Exec("UPDATE apps SET path = $k WHERE id = $id", ("$k", key), ("$id", id)); continue; }
+            Exec("UPDATE sessions SET app_id = $t WHERE app_id = $id", ("$t", target), ("$id", id));
+            Exec("INSERT OR IGNORE INTO limits (app_id, minutes) SELECT $t, minutes FROM limits WHERE app_id = $id", ("$t", target), ("$id", id));
+            Exec("DELETE FROM limits WHERE app_id = $id", ("$id", id));
+            Exec("DELETE FROM apps WHERE id = $id", ("$id", id));
+        }
+        tx.Commit();
     }
 
     public void Save(IReadOnlyList<Session> sessions)
@@ -96,6 +129,7 @@ public sealed class Store : IDisposable
     }
 
     public long SessionCount() => Scalar("SELECT COUNT(*) FROM sessions");
+    public long AppCount() => Scalar("SELECT COUNT(*) FROM apps");
 
     // Tracked time since local midnight (sessions that started before midnight are clipped).
     public TimeSpan TrackedToday()
@@ -123,7 +157,7 @@ public sealed class Store : IDisposable
                    COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0)
             FROM apps a JOIN limits l ON l.app_id = a.id
             WHERE a.path = $p
-            """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", path)]);
+            """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", Key(path))]);
         using var r = c.ExecuteReader();
         if (!r.Read()) return null;
         return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(2)), TimeSpan.FromMinutes(r.GetInt64(1)));
@@ -187,15 +221,16 @@ public sealed class Store : IDisposable
 
     long AppId(string path)
     {
-        if (_appIds.TryGetValue(path, out var id)) return id;
-        var found = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $p), -1)", ("$p", path));
+        var key = Key(path);
+        if (_appIds.TryGetValue(key, out var id)) return id;
+        var found = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $p), -1)", ("$p", key));
         if (found < 0)
         {
-            var (name, icon) = _describe(path);
+            var (name, icon) = _describe(path); // the real path: name and icon come from the exe itself
             found = Scalar("INSERT INTO apps (path, name, icon) VALUES ($p, $n, $i) RETURNING id",
-                ("$p", path), ("$n", name), ("$i", (object?)icon ?? DBNull.Value));
+                ("$p", key), ("$n", name), ("$i", (object?)icon ?? DBNull.Value));
         }
-        return _appIds[path] = found;
+        return _appIds[key] = found;
     }
 
     static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();

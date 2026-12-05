@@ -34,7 +34,31 @@ internal static class SelfTest
                 st.Save([new Session("a", At(0), At(1))]);
                 st.Save([new Session("a", At(1), At(2)), new Session("b", At(2), At(3))]);
                 Check(st.SessionCount() == 2, "store merges a session split across flushes");
+
+                // An app update moves it to a new versioned folder: still one app.
+                st.Save([new Session(@"C:\Apps\Claude_18.1.0.0_x64__abc\claude.exe", At(5), At(6)),
+                         new Session(@"C:\Apps\Claude_18.2.0.0_x64__abc\claude.exe", At(7), At(8))]);
+                Check(st.AppCount() == 3, "versions of an app share one entry");
             }
+            Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
+                  && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");
+
+            // Rows saved before keys existed are folded together on open, limits included.
+            var vdb = Path.Combine(tmp, "v.db");
+            new Store(vdb, p => (p, null)).Dispose();
+            using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={vdb};Pooling=False"))
+            {
+                raw.Open();
+                using var c = raw.CreateCommand();
+                c.CommandText = """
+                    INSERT INTO apps (id, path, name) VALUES (1, 'C:\W\Claude_1.0.0_x64\c.exe', 'Claude'), (2, 'C:\W\Claude_1.0.2_x64\c.exe', 'Claude');
+                    INSERT INTO sessions (app_id, start_ms, end_ms) VALUES (1, 0, 10), (2, 20, 30);
+                    INSERT INTO limits (app_id, minutes) VALUES (2, 60);
+                    """;
+                c.ExecuteNonQuery();
+            }
+            using (var st = new Store(vdb, p => (p, null)))
+                Check(st.AppCount() == 1 && st.SessionCount() == 2 && st.LimitedPaths().Single() == @"C:\W\Claude_*_x64\c.exe", "old versions merged on open");
 
             // Limits: warn 5 min before, then at the limit, then every 30 min over.
             var lim = TimeSpan.FromMinutes(45);
