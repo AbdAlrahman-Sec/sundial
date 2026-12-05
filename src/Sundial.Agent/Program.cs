@@ -39,6 +39,7 @@ internal static unsafe class Program
     static readonly ProcessSampler Sampler = new();
     static ResourceWatch _watch = null!;
     static HashSet<string> _limited = new();
+    static Dictionary<string, string> _appsByExe = new();
     static Dictionary<string, int> _categoryLimits = new();
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
     static DateTime _today;
@@ -70,7 +71,10 @@ internal static unsafe class Program
         }
         if (args.Contains("--open")) // dev check: the apps that count as open right now
         {
-            foreach (var path in OpenApps().Distinct(StringComparer.OrdinalIgnoreCase)) Console.WriteLine(path);
+            using (var st = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial", "sundial.db"), p => (p, null)))
+                _appsByExe = st.AppsByExe();
+            foreach (var path in OpenApps(new ProcessSampler().Sample(DateTime.UtcNow).Select(p => p.Name)).Select(Store.Key).Distinct(StringComparer.OrdinalIgnoreCase))
+                Console.WriteLine(path);
             return 0;
         }
         if (args.Contains("--describe")) { Console.WriteLine("usage: --describe <exe>"); return 2; } // never start tracking by mistake
@@ -229,7 +233,7 @@ internal static unsafe class Program
             if (_rules.Count > 0) CheckRules(now, programs);
             CheckCategoryLimits();
             if (!Tracker.Paused && !_locked)
-                try { _store.SaveOpen(OpenApps(), now, TimeSpan.FromSeconds(75)); }
+                try { _store.SaveOpen(OpenApps(programs.Select(p => p.Name)), now, TimeSpan.FromSeconds(75)); }
                 catch (SqliteException e) { Log(e); }
         }
     }
@@ -377,6 +381,7 @@ internal static unsafe class Program
         {
             _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
             _categoryLimits = _store.CategoryLimits();
+            _appsByExe = _store.AppsByExe();
             ApplySettings();
             if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
             if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage, _watch.Limits))
@@ -398,12 +403,14 @@ internal static unsafe class Program
         _rules = _store.LoadRules();
     }
 
-    // Every app with a window open, in front or not.
-    static IEnumerable<string> OpenApps()
+    // Every app with a window open, in front or not, plus apps seen before that run with no window (in the tray).
+    static IEnumerable<string> OpenApps(IEnumerable<string> processes)
     {
         uint self = (uint)Environment.ProcessId;
         foreach (var hwnd in OpenWindows.List())
             if (ProcessIdOf(hwnd) != self && AppOf(hwnd) is { } path) yield return path;
+        foreach (var name in processes)
+            if (_appsByExe.TryGetValue(name, out var path)) yield return path;
     }
 
     static string? AppOf(nint hwnd)

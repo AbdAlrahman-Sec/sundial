@@ -64,6 +64,11 @@ internal static class SelfTest
                 st.SaveOpen([@"C:\x\claude.exe"], o0.AddSeconds(60), gap);
                 st.SaveOpen([@"C:\x\claude.exe"], o0.AddMinutes(10), gap);
                 Check(st.OpenSessionCount() == 3 && st.OpenMs() == 60_000, "open time");
+                // Tray apps: matched by exe name, but not Windows' own programs or a name two apps share.
+                st.Save([new Session(@"C:\Windows\explorer.exe", o0, o0.AddMinutes(1)), new Session(@"C:\a\Update.exe", o0.AddMinutes(1), o0.AddMinutes(2)),
+                         new Session(@"C:\b\Update.exe", o0.AddMinutes(2), o0.AddMinutes(3))]);
+                var byExe = st.AppsByExe();
+                Check(byExe.GetValueOrDefault("CLAUDE.exe") == @"C:\x\claude.exe" && !byExe.ContainsKey("explorer.exe") && !byExe.ContainsKey("Update.exe"), "tray apps");
             }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");

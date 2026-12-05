@@ -207,6 +207,22 @@ public sealed class Store : IDisposable
         foreach (var kv in seen) _open[kv.Key] = kv.Value;
     }
 
+    // Apps seen before, by exe file name, so a running process can be matched to its app even with no window
+    // (closed to the tray). Windows' own parts are left out: explorer.exe and friends are always running.
+    // shortcut: two apps with the same exe name are ambiguous and skipped; upgrade by reading each process's full path.
+    public Dictionary<string, string> AppsByExe()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\";
+        var all = new List<string>();
+        using (var c = Cmd("SELECT path FROM apps", []))
+        using (var r = c.ExecuteReader())
+            while (r.Read()) all.Add(r.GetString(0));
+        return all.Where(p => !p.StartsWith(windows, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1 && g.Key.Length > 0)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+    }
+
     public long OpenSessionCount() => Scalar("SELECT COUNT(*) FROM open_sessions");
     public long OpenMs() => Scalar("SELECT COALESCE(SUM(end_ms - start_ms), 0) FROM open_sessions");
 

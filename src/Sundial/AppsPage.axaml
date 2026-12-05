@@ -34,7 +34,7 @@
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="local|AppsPage.by-today TextBlock.num.today, local|AppsPage.by-week TextBlock.num.week, local|AppsPage.by-all TextBlock.num.all">
+    <Style Selector="local|AppsPage.by-today TextBlock.num.today, local|AppsPage.by-week TextBlock.num.week, local|AppsPage.by-all TextBlock.num.all, local|AppsPage.by-open TextBlock.num.open">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
@@ -93,7 +93,7 @@
       <Border Classes="group" Padding="16,0">
         <StackPanel>
           <!-- Column captions: click to sort -->
-          <Grid ColumnDefinitions="32,12,*,12,130,16,150,16,80,12,80,12,80,8,28" Margin="0,10,0,6">
+          <Grid ColumnDefinitions="32,12,*,12,130,16,120,16,72,12,72,12,72,12,72,8,28" Margin="0,10,0,6">
             <TextBlock Grid.Column="4" Classes="caption" Text="CATEGORY" VerticalAlignment="Center" Margin="0,0,0,0" />
             <Button x:Name="SortName" Grid.Column="2" Classes="sort" Tag="name" Click="OnSort" Margin="-4,0,0,0" AutomationProperties.Name="Sort by name">
               <StackPanel Orientation="Horizontal" Spacing="4">
@@ -107,13 +107,20 @@
                 <TextBlock Text="TODAY" />
               </StackPanel>
             </Button>
-            <Button x:Name="SortWeek" Grid.Column="10" Classes="sort" Tag="week" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by last 7 days">
+            <Button x:Name="SortOpen" Grid.Column="10" Classes="sort" Tag="open" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0"
+                    AutomationProperties.Name="Sort by open today" ToolTip.Tip="Open today: a window open or running in the tray, in front or not">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
+                <TextBlock Text="OPEN" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="SortWeek" Grid.Column="12" Classes="sort" Tag="week" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by last 7 days">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
                 <TextBlock Text="7 DAYS" />
               </StackPanel>
             </Button>
-            <Button x:Name="SortAll" Grid.Column="12" Classes="sort" Tag="all" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by all time">
+            <Button x:Name="SortAll" Grid.Column="14" Classes="sort" Tag="all" Click="OnSort" HorizontalAlignment="Right" Margin="0,0,-4,0" AutomationProperties.Name="Sort by all time">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Path Data="M2,4 L5,7 L8,4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="10" Height="10" VerticalAlignment="Center" />
                 <TextBlock Text="ALL TIME" />
@@ -147,7 +154,7 @@
   <UserControl.DataTemplates>
     <DataTemplate x:DataType="local:AppsRow">
       <Border Classes="approw" BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
-        <Grid ColumnDefinitions="32,12,*,12,130,16,150,16,80,12,80,12,80,8,28">
+        <Grid ColumnDefinitions="32,12,*,12,130,16,120,16,72,12,72,12,72,12,72,8,28">
           <Border Width="32" Height="32" CornerRadius="8" Background="{Binding TileBrush}">
             <Panel>
               <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding MonoBrush}"
@@ -172,9 +179,11 @@
                           Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
                           Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
           <TextBlock Grid.Column="8" Classes="num today" Classes.over="{Binding IsOver}" Text="{Binding Today}" />
-          <TextBlock Grid.Column="10" Classes="num week" Text="{Binding Week}" />
-          <TextBlock Grid.Column="12" Classes="num all" Text="{Binding All}" />
-          <local:LimitButton Grid.Column="14" AppId="{Binding Id}" Minutes="{Binding Limit}" IsVisible="{Binding CanLimit}" />
+          <TextBlock Grid.Column="10" Classes="num open" Text="{Binding Open}" IsVisible="{Binding CanLimit}"
+                     ToolTip.Tip="Open today: a window open or running in the tray, in front or not" />
+          <TextBlock Grid.Column="12" Classes="num week" Text="{Binding Week}" />
+          <TextBlock Grid.Column="14" Classes="num all" Text="{Binding All}" />
+          <local:LimitButton Grid.Column="16" AppId="{Binding Id}" Minutes="{Binding Limit}" IsVisible="{Binding CanLimit}" />
         </Grid>
       </Border>
     </DataTemplate>

@@ -8,7 +8,7 @@ using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
-public sealed record AppsRow(long Id, string Name, string Detail, bool IsOver, string Today, string Week, string All,
+public sealed record AppsRow(long Id, string Name, string Detail, bool IsOver, string Today, string Open, string Week, string All,
     Bitmap? Icon, string Mono, int? Limit, double Used, double LimitAt, Thickness Separator,
     string Category, IBrush CatColor, string CatKey, bool CanLimit, IBrush? TileBrush, IBrush? MonoBrush);
 public sealed record AppsView(string Title, string Subtitle, List<AppsRow> Apps, bool HasApps, List<AppsRow> Idle, string IdleTitle, bool HasIdle,
@@ -19,7 +19,7 @@ public partial class AppsPage : UserControl
 {
     List<AppTotal> _all = [];
     TimeSpan _browsingToday; // all browser time today, for the Websites summary
-    string _sort = "today"; // today, week, all or name
+    string _sort = "today"; // today, open, week, all or name
     bool _sites;
 
     public AppsPage()
@@ -44,6 +44,8 @@ public partial class AppsPage : UserControl
         ModeSites.Classes.Set("on", sites);
         Search.Watermark = sites ? "Search websites" : "Search apps";
         NameCaption.Text = sites ? "WEBSITE" : "APP";
+        SortOpen.IsVisible = !sites; // websites have no open time
+        if (sites && _sort == "open") { _sort = "today"; MarkSort(); }
     }
 
     void OnMode(object? sender, RoutedEventArgs e)
@@ -95,13 +97,14 @@ public partial class AppsPage : UserControl
     // The column the list is sorted by reads in the accent color, with a small arrow.
     void MarkSort()
     {
-        foreach (var b in new[] { SortName, SortToday, SortWeek, SortAll }) b.Classes.Set("on", (string?)b.Tag == _sort);
+        foreach (var b in new[] { SortName, SortToday, SortOpen, SortWeek, SortAll }) b.Classes.Set("on", (string?)b.Tag == _sort);
         Classes.Set("by-today", _sort == "today");
         Classes.Set("by-week", _sort == "week");
         Classes.Set("by-all", _sort == "all");
+        Classes.Set("by-open", _sort == "open");
     }
 
-    TimeSpan Period(AppTotal a) => _sort switch { "week" => a.Week, "all" => a.All, _ => a.Today };
+    TimeSpan Period(AppTotal a) => _sort switch { "week" => a.Week, "all" => a.All, "open" => a.OpenToday, _ => a.Today };
 
     void Show()
     {
@@ -131,13 +134,11 @@ public partial class AppsPage : UserControl
             var limit = a.LimitMinutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
             bool over = limit is { } l && a.Today > l;
             var last = a.LastUsed.Year < 2000 ? (_sites ? "Never visited" : "Never used") : $"{(_sites ? "Visited" : "Last used")} {Ui.Ago(a.LastUsed)}";
-            // Open longer than it was used: say so, so an app running all day in the background shows it.
-            if (a.OpenToday >= TimeSpan.FromMinutes(1) && a.OpenToday > a.Today) last = $"Open {Ui.Format(a.OpenToday)} today";
             var detail = limit is not { } lim ? last
                 : over ? $"{Ui.Format(a.Today - lim)} over the {Ui.Format(lim)} limit"
                 : $"Limit {Ui.Format(lim)} · {last}";
             var value = (_sort == "name" ? a.All : Period(a)).TotalMinutes;
-            return new AppsRow(a.Id, a.Name, detail, over, Dash(a.Today), Dash(a.Week), Dash(a.All),
+            return new AppsRow(a.Id, a.Name, detail, over, Dash(a.Today), Dash(a.OpenToday), Dash(a.Week), Dash(a.All),
                 Ui.Icon(a.IconFile), _sites ? a.Name[..1].ToUpperInvariant() : Ui.Mono(a.Name), a.LimitMinutes, value / max,
                 _sort == "today" && limit is { } x ? x.TotalMinutes / max : -1, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0),
                 a.Category, Categories.ColorOf(a.Category), a.Key, !_sites,
@@ -151,7 +152,7 @@ public partial class AppsPage : UserControl
         var empty = _all.Count == 0 ? (_sites ? "No websites yet. Sundial names them from your browser's window title." : "Nothing tracked yet.")
             : q.Length > 0 ? $"No {(_sites ? "website" : "app")} matches “{q}”." : "Nothing used in this period.";
         var verb = _sites ? "visited" : "used";
-        var idleTitle = _sort switch { "week" => $"Not {verb} in the last 7 days", "all" => $"Never {verb}", _ => $"Not {verb} today" };
+        var idleTitle = _sort switch { "week" => $"Not {verb} in the last 7 days", "all" => $"Never {verb}", "open" => "Not open today", _ => $"Not {verb} today" };
         DataContext = new AppsView(_sites ? "Websites" : "Apps", subtitle, used.Select(Row).ToList(), used.Count > 0, idle.Select(Row).ToList(), idleTitle, idle.Count > 0,
             empty, used.Count == 0, _sites ? Summary() : [], _sites && _all.Count > 0, hiddenSites.Select(Row).ToList(), hiddenSites.Count > 0);
     }
