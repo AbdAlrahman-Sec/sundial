@@ -8,7 +8,7 @@ public sealed record AlertItem(DateTime Time, string Kind, string Title, string 
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays, List<SiteUsage> Sites); // AppDays: minutes per day, by app id
 // Also used for websites (no icon, no limit). Key: what a category choice is saved under.
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
-    string Key = "", string Category = "Other", bool IsBrowser = false);
+    string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default); // OpenToday: a window open, in front or not
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
     DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null); // First/Last: when the day's screen time started and ended
@@ -159,7 +159,8 @@ public static class Data
                    COALESCE(SUM(CASE WHEN s.end_ms > $today THEN s.end_ms - MAX(s.start_ms, $today) END), 0),
                    COALESCE(SUM(CASE WHEN s.end_ms > $week THEN s.end_ms - MAX(s.start_ms, $week) END), 0),
                    COALESCE(SUM(s.end_ms - s.start_ms), 0),
-                   COALESCE(MAX(s.end_ms), 0)
+                   COALESCE(MAX(s.end_ms), 0),
+                   (SELECT COALESCE(SUM(o.end_ms - MAX(o.start_ms, $today)), 0) FROM open_sessions o WHERE o.app_id = a.id AND o.end_ms > $today)
             FROM apps a LEFT JOIN sessions s ON s.app_id = a.id LEFT JOIN limits l ON l.app_id = a.id
             WHERE a.path NOT LIKE '%\Sundial.exe'
             GROUP BY a.id
@@ -175,7 +176,7 @@ public static class Data
             list.Add(new AppTotal(r.GetInt64(0), name, r.IsDBNull(2) ? null : r.GetString(2),
                 TimeSpan.FromMilliseconds(r.GetInt64(5)), TimeSpan.FromMilliseconds(r.GetInt64(6)),
                 TimeSpan.FromMilliseconds(r.GetInt64(7)), Local(r.GetInt64(8)), r.IsDBNull(3) ? null : r.GetInt32(3),
-                Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path)));
+                Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path), TimeSpan.FromMilliseconds(r.GetInt64(9))));
         }
         return list;
     }

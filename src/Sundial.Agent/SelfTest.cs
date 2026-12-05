@@ -54,6 +54,17 @@ internal static class SelfTest
                 Check(Math.Round(cats.GetValueOrDefault("Entertainment")) == 40 && Math.Round(cats.GetValueOrDefault("Other")) == 20
                       && Math.Round(cats.GetValueOrDefault("Communication")) == 10, "category totals");
             }
+            // Open time: an app seen in back-to-back samples is one stretch; after a gap (agent not running) a new one starts.
+            using (var st = new Store(Path.Combine(tmp, "o.db"), p => (p, null)))
+            {
+                var o0 = new DateTime(2026, 3, 10, 9, 0, 0, DateTimeKind.Utc);
+                var gap = TimeSpan.FromSeconds(75);
+                st.SaveOpen([@"C:\x\claude.exe", @"C:\x\zen.exe"], o0, gap);
+                st.SaveOpen([@"C:\x\claude.exe", @"C:\x\claude.exe"], o0.AddSeconds(30), gap);
+                st.SaveOpen([@"C:\x\claude.exe"], o0.AddSeconds(60), gap);
+                st.SaveOpen([@"C:\x\claude.exe"], o0.AddMinutes(10), gap);
+                Check(st.OpenSessionCount() == 3 && st.OpenMs() == 60_000, "open time");
+            }
             Check(Store.Key(@"C:\Users\u\AppData\Local\Discord\app-1.0.9271\Discord.exe") == @"C:\Users\u\AppData\Local\Discord\app-*\Discord.exe"
                   && Store.Key(@"C:\Program Files\Zen Browser\zen.exe") == @"C:\Program Files\Zen Browser\zen.exe", "app key");
 
@@ -147,6 +158,16 @@ internal static class SelfTest
             Check(mw.Sample([("chrome.exe", 0, 3_200_000_000)], t0, null).Count == 1, "memory: 3x alerts");
 
             Check(DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4)) && !DayRule.IsHigh(TimeSpan.FromHours(4.5), TimeSpan.FromHours(4)), "day rule");
+
+            // Memory Compression growing is Windows at work, not a leak; memory itself running low is what's worth saying,
+            // after 5 minutes, naming the biggest programs, then quiet for 2 hours.
+            var cw = new ResourceWatch(new() { ["Memory Compression"] = new Baseline(5e8, 500) });
+            (string, double, long)[] heavy = [("Memory Compression", 0, 4_000_000_000), ("vmmemWSL", 0, 5_000_000_000), ("zen.exe", 0, 4_500_000_000), ("claude.exe", 0, 2_000_000_000), ("x.exe", 0, 1_000)];
+            var lowGot = new List<Alert>();
+            for (int i = 0; i <= 10; i++) lowGot.AddRange(cw.Sample(heavy, t0.AddSeconds(30 * i), null, (0.93, 32)));
+            Check(lowGot.Count == 1 && lowGot[0].Title == "Memory is running low"
+                  && lowGot[0].Detail.Contains("vmmemWSL 4.7 GB, zen 4.2 GB, claude 1.9 GB") && !lowGot[0].Detail.Contains("Compression"), "low memory");
+            Check(cw.Sample(heavy, t0.AddMinutes(30), null, (0.93, 32)).Count == 0 && cw.Sample(heavy, t0.AddMinutes(31), null, (0.70, 32)).Count == 0, "low memory: quiet");
 
             // Sensitivity moves the thresholds both ways.
             var hw = new ResourceWatch(new() { ["chrome.exe"] = new Baseline(1e9, 500) }) { Limits = Thresholds.For("high") };

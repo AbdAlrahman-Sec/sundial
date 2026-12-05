@@ -68,6 +68,11 @@ internal static unsafe class Program
                 }
             return 0;
         }
+        if (args.Contains("--open")) // dev check: the apps that count as open right now
+        {
+            foreach (var path in OpenApps().Distinct(StringComparer.OrdinalIgnoreCase)) Console.WriteLine(path);
+            return 0;
+        }
         if (args.Contains("--describe")) { Console.WriteLine("usage: --describe <exe>"); return 2; } // never start tracking by mistake
 
         bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits
@@ -218,10 +223,14 @@ internal static unsafe class Program
         if (++_ticks % 6 == 0) // every 30 s
         {
             var programs = Sampler.Sample(now);
-            foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp)))
+            var (used, total) = Memory();
+            foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);
             if (_rules.Count > 0) CheckRules(now, programs);
             CheckCategoryLimits();
+            if (!Tracker.Paused && !_locked)
+                try { _store.SaveOpen(OpenApps(), now, TimeSpan.FromSeconds(75)); }
+                catch (SqliteException e) { Log(e); }
         }
     }
 
@@ -387,6 +396,14 @@ internal static unsafe class Program
             _idleAfter = TimeSpan.FromMinutes(m);
         _watch.Limits = Thresholds.For(_settings.GetValueOrDefault("sensitivity"));
         _rules = _store.LoadRules();
+    }
+
+    // Every app with a window open, in front or not.
+    static IEnumerable<string> OpenApps()
+    {
+        uint self = (uint)Environment.ProcessId;
+        foreach (var hwnd in OpenWindows.List())
+            if (ProcessIdOf(hwnd) != self && AppOf(hwnd) is { } path) yield return path;
     }
 
     static string? AppOf(nint hwnd)

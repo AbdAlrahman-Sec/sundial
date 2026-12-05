@@ -29,12 +29,12 @@ public static class LimitRule
 }
 
 // How easily the CPU, memory and screen-time alerts fire. Set in Settings ("sensitivity": low / normal / high).
-public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFactor, long MemFloor, TimeSpan DayExtra, double DayShare)
+public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFactor, long MemFloor, TimeSpan DayExtra, double DayShare, double MemLow)
 {
-    //                                       CPU share  for                     × usual  and at least    today ≥ avg + max(extra, share × avg)
-    public static readonly Thresholds Low    = new(0.35, TimeSpan.FromMinutes(20), 4, 2L << 30,   TimeSpan.FromHours(2),    1.0);
-    public static readonly Thresholds Normal = new(0.20, TimeSpan.FromMinutes(10), 3, 1L << 30,   TimeSpan.FromHours(1),    0.5);
-    public static readonly Thresholds High   = new(0.10, TimeSpan.FromMinutes(5),  2, 512L << 20, TimeSpan.FromMinutes(30), 0.25);
+    //                                       CPU share  for                     × usual  and at least    today ≥ avg + max(extra, share × avg)  RAM in use
+    public static readonly Thresholds Low    = new(0.35, TimeSpan.FromMinutes(20), 4, 2L << 30,   TimeSpan.FromHours(2),    1.0,               0.95);
+    public static readonly Thresholds Normal = new(0.20, TimeSpan.FromMinutes(10), 3, 1L << 30,   TimeSpan.FromHours(1),    0.5,               0.90);
+    public static readonly Thresholds High   = new(0.10, TimeSpan.FromMinutes(5),  2, 512L << 20, TimeSpan.FromMinutes(30), 0.25,              0.85);
 
     public static Thresholds For(string? level) => level switch { "low" => Low, "high" => High, _ => Normal };
 }
@@ -42,8 +42,15 @@ public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFa
 // Watches per-program CPU and memory (summed over all processes with the same name) for things worth a heads-up:
 //  - a background program holding a lot of CPU for 10 minutes (stuck process, miner, runaway updater)
 //  - a program using far more memory than it usually does (leak)
+//  - the PC running low on memory, with the programs holding the most
 public sealed class ResourceWatch
 {
+    // Windows' own memory parts: they grow when memory is tight, but the user can't close them, so they're never "the problem".
+    static readonly HashSet<string> System = new(StringComparer.OrdinalIgnoreCase) { "Memory Compression", "System", "Registry", "Secure System" };
+    static readonly TimeSpan LowSustain = TimeSpan.FromMinutes(5), LowQuiet = TimeSpan.FromHours(2);
+    DateTime? _lowSince;
+    DateTime _lowAlerted = DateTime.MinValue;
+
     public Thresholds Limits { get; set; } = Thresholds.Normal; // CpuBusy is a share of the whole machine, all cores
     public const long MinSamples = 120;        // ~1 hour of observation before judging memory
     static readonly TimeSpan CpuQuiet = TimeSpan.FromHours(3), MemQuiet = TimeSpan.FromHours(6);
@@ -61,11 +68,15 @@ public sealed class ResourceWatch
     public ResourceWatch(Dictionary<string, Baseline> baselines) => Baselines = baselines;
 
     // cpu: share of the whole machine since the previous sample. foreground: exe name of the app in front (exempt from CPU alerts).
-    public List<Alert> Sample(IEnumerable<(string Name, double Cpu, long Mem)> programs, DateTime now, string? foreground)
+    // memory: share of RAM in use (0..1) and total GB, when known.
+    public List<Alert> Sample(IEnumerable<(string Name, double Cpu, long Mem)> programs, DateTime now, string? foreground, (double Load, double TotalGb)? memory = null)
     {
         var alerts = new List<Alert>();
-        foreach (var (name, cpu, mem) in programs)
+        var list = programs.ToList();
+        if (memory is { } m && LowMemory(list, now, m.Load, m.TotalGb) is { } low) alerts.Add(low);
+        foreach (var (name, cpu, mem) in list)
         {
+            if (System.Contains(name)) continue;
             var s = _state.TryGetValue(name, out var st) ? st : _state[name] = new State();
 
             // CPU: count only while the program is in the background; the app you are using may well be busy.
@@ -95,6 +106,18 @@ public sealed class ResourceWatch
             Baselines[name] = b.Samples == 0 ? new(mem, 1) : new(b.Mem + (mem - b.Mem) * Alpha, b.Samples + 1);
         }
         return alerts;
+    }
+
+    Alert? LowMemory(List<(string Name, double Cpu, long Mem)> programs, DateTime now, double load, double totalGb)
+    {
+        if (load < Limits.MemLow) { _lowSince = null; return null; }
+        _lowSince ??= now;
+        if (now - _lowSince < LowSustain || now - _lowAlerted < LowQuiet) return null;
+        _lowAlerted = now;
+        var top = programs.Where(p => !System.Contains(p.Name)).OrderByDescending(p => p.Mem).Take(3)
+            .Select(p => $"{Path.GetFileNameWithoutExtension(p.Name)} {p.Mem / (double)(1L << 30):0.0} GB");
+        return new("memory", "Memory is running low",
+            $"{load:P0} of {totalGb:0} GB in use. Using the most: {string.Join(", ", top)}. Closing one frees it up.");
     }
 }
 

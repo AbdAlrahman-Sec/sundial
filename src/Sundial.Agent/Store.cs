@@ -76,6 +76,13 @@ public sealed class Store : IDisposable
                 name    TEXT PRIMARY KEY COLLATE NOCASE,
                 minutes INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS open_sessions (
+                id       INTEGER PRIMARY KEY,
+                app_id   INTEGER NOT NULL REFERENCES apps(id),
+                start_ms INTEGER NOT NULL,
+                end_ms   INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS open_sessions_end ON open_sessions(end_ms);
             CREATE TABLE IF NOT EXISTS baselines (
                 name    TEXT PRIMARY KEY,
                 mem     REAL NOT NULL,
@@ -164,6 +171,44 @@ public sealed class Store : IDisposable
         if (_siteIds.TryGetValue(name, out var id)) return id;
         return _siteIds[name] = Scalar("INSERT INTO sites (name) VALUES ($n) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id", ("$n", name));
     }
+
+    // Apps with a window open, sampled now and then: each stretch is one row, extended while the app stays open.
+    // A sample more than `gap` after the last one starts a new row, so time the agent wasn't running isn't counted.
+    readonly Dictionary<long, (long Row, long End)> _open = new();
+
+    public void SaveOpen(IEnumerable<string> apps, DateTime now, TimeSpan gap)
+    {
+        long t = Ms(now);
+        var seen = new Dictionary<long, (long, long)>();
+        using var tx = _db.BeginTransaction();
+        try
+        {
+            foreach (var path in apps)
+            {
+                long id = AppId(path);
+                if (seen.ContainsKey(id)) continue;
+                if (_open.TryGetValue(id, out var o) && t - o.End <= (long)gap.TotalMilliseconds)
+                {
+                    Exec("UPDATE open_sessions SET end_ms = $e WHERE id = $id", ("$e", t), ("$id", o.Row));
+                    seen[id] = (o.Row, t);
+                }
+                else
+                    seen[id] = (Scalar("INSERT INTO open_sessions (app_id, start_ms, end_ms) VALUES ($a, $t, $t) RETURNING id", ("$a", id), ("$t", t)), t);
+            }
+            tx.Commit();
+        }
+        catch
+        {
+            _appIds.Clear();
+            _open.Clear();
+            throw;
+        }
+        _open.Clear();
+        foreach (var kv in seen) _open[kv.Key] = kv.Value;
+    }
+
+    public long OpenSessionCount() => Scalar("SELECT COUNT(*) FROM open_sessions");
+    public long OpenMs() => Scalar("SELECT COALESCE(SUM(end_ms - start_ms), 0) FROM open_sessions");
 
     public long SessionCount() => Scalar("SELECT COUNT(*) FROM sessions");
     public long SiteSessionCount() => Scalar("SELECT COUNT(*) FROM site_sessions");

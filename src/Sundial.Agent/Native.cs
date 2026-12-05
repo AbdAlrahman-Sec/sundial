@@ -93,6 +93,12 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial uint GetWindowThreadProcessId(nint hwnd, uint* pid);
     [LibraryImport("user32.dll")] public static partial nint SetWinEventHook(uint min, uint max, nint mod, delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> fn, uint pid, uint tid, uint flags);
     [LibraryImport("user32.dll")] public static partial int UnhookWinEvent(nint hook);
+    [LibraryImport("user32.dll")] public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> fn, nint l);
+    [LibraryImport("user32.dll")] public static partial int IsWindowVisible(nint hwnd);
+    [LibraryImport("user32.dll")] public static partial nint GetWindow(nint hwnd, uint cmd);
+    [LibraryImport("user32.dll")] public static partial nint GetWindowLongPtrW(nint hwnd, int index);
+    [LibraryImport("user32.dll")] public static partial int GetWindowTextLengthW(nint hwnd);
+    [LibraryImport("dwmapi.dll")] public static partial int DwmGetWindowAttribute(nint hwnd, uint attr, void* value, uint size);
     [LibraryImport("user32.dll")] public static partial int EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> fn, nint l);
     [LibraryImport("user32.dll")] public static partial int GetLastInputInfo(LASTINPUTINFO* info);
     [LibraryImport("user32.dll")] public static partial nint CreatePopupMenu();

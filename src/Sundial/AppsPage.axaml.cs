@@ -131,6 +131,8 @@ public partial class AppsPage : UserControl
             var limit = a.LimitMinutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
             bool over = limit is { } l && a.Today > l;
             var last = a.LastUsed.Year < 2000 ? (_sites ? "Never visited" : "Never used") : $"{(_sites ? "Visited" : "Last used")} {Ui.Ago(a.LastUsed)}";
+            // Open longer than it was used: say so, so an app running all day in the background shows it.
+            if (a.OpenToday >= TimeSpan.FromMinutes(1) && a.OpenToday > a.Today) last = $"Open {Ui.Format(a.OpenToday)} today";
             var detail = limit is not { } lim ? last
                 : over ? $"{Ui.Format(a.Today - lim)} over the {Ui.Format(lim)} limit"
                 : $"Limit {Ui.Format(lim)} · {last}";
