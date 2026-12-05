@@ -68,6 +68,28 @@
       <Setter Property="Stroke" Value="{DynamicResource Alert}" />
     </Style>
 
+    <!-- Kind tile behind an alert icon: a soft tint of the icon's color. -->
+    <Style Selector="Border.tint">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Opacity" Value="0.16" />
+    </Style>
+    <Style Selector="Border.tint.over">
+      <Setter Property="Background" Value="{DynamicResource Alert}" />
+    </Style>
+
+    <!-- Text link, e.g. "See all" next to a section title -->
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
+    </Style>
+
     <Style Selector="ToggleSwitch">
       <Setter Property="OnContent" Value="" />
       <Setter Property="OffContent" Value="" />

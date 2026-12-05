@@ -4,14 +4,6 @@
              x:Class="Sundial.App.AlertsPage"
              x:DataType="local:AlertsView">
   <UserControl.Styles>
-    <!-- Kind tile: a soft tint of the icon's color. -->
-    <Style Selector="Border.tint">
-      <Setter Property="Background" Value="{DynamicResource Accent}" />
-      <Setter Property="Opacity" Value="0.16" />
-    </Style>
-    <Style Selector="Border.tint.over">
-      <Setter Property="Background" Value="{DynamicResource Alert}" />
-    </Style>
     <Style Selector="Button.row">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Padding" Value="16,0" />

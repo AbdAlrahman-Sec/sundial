@@ -1,17 +1,18 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace Sundial.App;
 
-public sealed record HourBar(double Height, string Tip);
+public sealed record HourBar(double Height, string Tip, bool Dim = false);
 public sealed record AppRow(long Id, string Name, string Detail, bool IsOver, string Time, Bitmap? Icon, string Mono,
     double Used, double Limit, int? LimitMinutes, Thickness Separator);
-public sealed record AlertRow(string Title, string Detail, string Time, Thickness Separator);
-public sealed record DayView(string DateLabel, string Title, string Total, string? Compare, List<HourBar> Hours, List<AppRow> Apps, bool HasApps,
-    List<AlertRow> Alerts, bool HasAlerts, string AlertCount, bool CanGoNext);
+public sealed record AlertRow(string Title, string Detail, string Time, Geometry Icon, bool IsWarning, Thickness Separator);
+public sealed record DayView(string DateLabel, string Title, string Total, string? Compare, Geometry? CompareArrow, List<HourBar> Hours,
+    List<Fact> Facts, List<AppRow> Apps, bool HasApps, List<AlertRow> Alerts, bool HasAlerts, string AlertCount, bool CanGoNext);
 
 public partial class MainWindow : Window
 {
@@ -85,9 +86,11 @@ public partial class MainWindow : Window
         // One scale for all bars; it also fits each limit tick.
         var max = shown.Select(a => Math.Max(a.Time.TotalMinutes, a.LimitMinutes ?? 0)).DefaultIfEmpty(1).Max();
 
+        bool today = _day == DateTime.Today;
         var hours = d.HourMinutes.Select((m, h) => new HourBar(
             Math.Min(m, 60) / 60 * ChartHeight,
-            $"{h:00}:00  {Ui.Format(TimeSpan.FromMinutes(m))}")).ToList();
+            $"{h:00}:00  {Ui.Format(TimeSpan.FromMinutes(m))}",
+            today && h != DateTime.Now.Hour)).ToList();
 
         var apps = shown.Select((a, i) =>
         {
@@ -103,20 +106,35 @@ public partial class MainWindow : Window
         }).ToList();
 
         var alerts = d.Alerts.Select((a, i) => new AlertRow(a.Title, a.Detail, a.Time.ToString("HH:mm"),
-            new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+            Ui.KindIcon(a.Kind), a.Kind is "cpu" or "memory", new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
 
         string? compare = null;
+        string arrow = "";
         if (d.Average is { } avg && d.Total > TimeSpan.Zero)
         {
             var diff = d.Total - avg;
-            compare = Math.Abs(diff.TotalMinutes) < 5 ? "About your 7-day average"
+            bool same = Math.Abs(diff.TotalMinutes) < 5;
+            compare = same ? "About your 7-day average"
                 : $"{Ui.Format(diff.Duration())} {(diff < TimeSpan.Zero ? "less" : "more")} than your 7-day average";
+            arrow = same ? "M1.5,5 H8.5" : diff < TimeSpan.Zero ? "M5,1.5 V8.5 M2,5.5 L5,8.5 L8,5.5" : "M5,8.5 V1.5 M2,4.5 L5,1.5 L8,4.5";
         }
 
-        var title = _day == DateTime.Today ? "Today" : _day == DateTime.Today.AddDays(-1) ? "Yesterday" : _day.ToString("dddd");
+        // The day at a glance, beside the chart.
+        var facts = new List<Fact>();
+        if (d.First is { } first && d.Last is { } last)
+        {
+            bool live = today && DateTime.Now - last < TimeSpan.FromMinutes(5);
+            facts.Add(new("Active", $"{first:HH:mm} – {(live ? "now" : last.ToString("HH:mm"))}", default));
+        }
+        facts.Add(new("Apps used", d.Apps.Count.ToString(), default));
+        if (d.Apps.FirstOrDefault() is { } top) facts.Add(new("Top app", $"{top.Name} · {Ui.Format(top.Time)}", default));
+        var busiest = Array.IndexOf(d.HourMinutes, d.HourMinutes.Max());
+        if (d.HourMinutes[busiest] > 0) facts.Add(new("Busiest hour", $"{busiest:00}:00 – {(busiest + 1) % 24:00}:00", default));
+
+        var title = today ? "Today" : _day == DateTime.Today.AddDays(-1) ? "Yesterday" : _day.ToString("dddd");
         DataContext = new DayView(_day.ToString("dddd, d MMMM"), title, Ui.Format(d.Total), compare,
-            hours, apps, apps.Count > 0, alerts, alerts.Count > 0,
-            alerts.Count == 0 ? "" : alerts.Count == 1 ? "1 alert" : $"{alerts.Count} alerts", _day < DateTime.Today);
+            arrow == "" ? null : Geometry.Parse(arrow), hours, facts, apps, apps.Count > 0, alerts, alerts.Count > 0,
+            alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
     }
 
     void Sample()
@@ -124,16 +142,20 @@ public partial class MainWindow : Window
         var cpu = _stats.Cpu();
         CpuValue.Text = $"{cpu * 100:0}%";
         CpuSpark.Push(cpu);
+        CpuSpark.Stroke = Brush(cpu >= 0.85 ? "Alert" : "Spark"); // red while the machine is close to full
 
         var (used, total) = _stats.Memory();
-        MemValue.Text = $"{used:0.0} GB";
+        MemValue.Text = $"{used:0.0} GB · {used / total * 100:0}%";
         MemLabel.Text = $"Memory of {total:0} GB";
         MemSpark.Push(used / total);
+        MemSpark.Stroke = Brush(used / total >= 0.9 ? "Alert" : "Spark");
 
         var gpu = _stats.Gpu();
         GpuValue.Text = gpu is { } g ? $"{g * 100:0}%" : "n/a";
         if (gpu is { } v) GpuSpark.Push(v);
     }
+
+    IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;
 
     void OnPrev(object? sender, RoutedEventArgs e) { _day = _day.AddDays(-1); Load(); }
     void OnNext(object? sender, RoutedEventArgs e) { _day = _day.AddDays(1); Load(); }

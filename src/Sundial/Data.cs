@@ -7,7 +7,8 @@ public sealed record AlertItem(DateTime Time, string Kind, string Title, string 
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps);
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
-public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts);
+public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
+    DateTime? First = null, DateTime? Last = null); // First/Last: when the day's screen time started and ended
 
 // Reads what the agent wrote. Read-only: the agent is the only writer.
 public static class Data
@@ -21,6 +22,7 @@ public static class Data
         var hours = new double[24];
         var perApp = new Dictionary<long, (string Name, string? Icon, double Ms, int? Limit)>();
         var perDay = new Dictionary<DateTime, double>(); // the 7 days before, for the average
+        DateTime? first = null, last = null;
         var dbPath = Path.Combine(Dir, "sundial.db");
         if (!File.Exists(dbPath)) return new DayData(TimeSpan.Zero, hours, [], null, []);
 
@@ -42,6 +44,13 @@ public static class Data
             var end = Local(r.GetInt64(1));
 
             var inDay = AddToHours(start, end, dayStart, hours);
+            if (inDay > 0)
+            {
+                var s = start < dayStart ? dayStart : start;
+                var e = Min(end, dayStart.AddDays(1));
+                if (first == null || s < first) first = s;
+                if (last == null || e > last) last = e;
+            }
             // Time spent in Sundial itself (any copy of Sundial.exe) still counts as screen time, but never shows up in app lists.
             if (inDay > 0 && !r.GetBoolean(6))
             {
@@ -69,7 +78,7 @@ public static class Data
         using (var a = cmd.ExecuteReader())
             while (a.Read()) alerts.Add(new AlertItem(Local(a.GetInt64(0)), a.GetString(1), a.GetString(2), a.GetString(3)));
 
-        return new DayData(total, hours, apps, avg, alerts);
+        return new DayData(total, hours, apps, avg, alerts, first, last);
     }
 
     static string DbPath => Path.Combine(Dir, "sundial.db");
