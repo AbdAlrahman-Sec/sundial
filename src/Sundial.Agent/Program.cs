@@ -25,21 +25,42 @@ internal static unsafe class Program
     static bool _locked;
     static DateTime _lastFlush;
 
+    // Limits and alerts
+    static readonly ProcessSampler Sampler = new();
+    static ResourceWatch _watch = null!;
+    static HashSet<string> _limited = new();
+    static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
+    static DateTime _today;
+    static TimeSpan? _dayAverage;
+    static bool _dayAlerted;
+    static int _ticks, _flushes;
+    static nint _bigIcon;
+
     [STAThread]
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
 
+        bool notifyTest = args.Contains("--test-notify"); // dev check: shows one notification and exits
         using var single = new Mutex(true, @"Local\Sundial.Agent", out bool first);
-        if (!first) return 0;
+        if (!first && !notifyTest) return 0;
 
         _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
         var iconDir = Path.Combine(_dataDir, "icons");
         Directory.CreateDirectory(iconDir);
         _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
+        _watch = new ResourceWatch(_store.LoadBaselines());
+        _limited = _store.LimitedPaths();
 
         CreateHiddenWindow();
         AddTrayIcon();
+        if (notifyTest)
+        {
+            bool shown = Notify(new("test", "Sundial notifications work", "This is a test from Sundial."), save: false);
+            Thread.Sleep(6000);
+            RemoveTrayIcon();
+            return shown ? 0 : 1;
+        }
         _hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
         WTSRegisterSessionNotification(_hwnd, 0);
         SetTimer(_hwnd, TickTimer, 5000, 0);
@@ -55,6 +76,7 @@ internal static unsafe class Program
         }
 
         Flush();
+        _store.SaveBaselines(_watch.Baselines);
         UnhookWinEvent(_hook);
         RemoveTrayIcon();
         _store.Dispose();
@@ -86,6 +108,7 @@ internal static unsafe class Program
                     var ev = (uint)(lParam & 0xFFFF);
                     if (ev == WM_LBUTTONUP) OpenDashboard();
                     if (ev == WM_RBUTTONUP) ShowMenu();
+                    if (ev == NIN_BALLOONUSERCLICK) OpenDashboard();
                     return 0;
                 case WM_WTSSESSION_CHANGE:
                     if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); }
@@ -123,6 +146,65 @@ internal static unsafe class Program
         else if (Tracker.Away && !_locked && idle < TimeSpan.FromSeconds(10)) Back(now);
 
         if (now - _lastFlush >= FlushEvery) Flush();
+
+        NewDay();
+        CheckLimit(now);
+        if (++_ticks % 6 == 0) // every 30 s
+            foreach (var a in _watch.Sample(Sampler.Sample(now), now, Path.GetFileName(Tracker.CurrentApp)))
+                Notify(a);
+    }
+
+    static void NewDay()
+    {
+        if (_today == DateTime.Today) return;
+        _today = DateTime.Today;
+        LimitStage.Clear();
+        _dayAlerted = false;
+        _dayAverage = _store.DailyAverage();
+    }
+
+    static void CheckLimit(DateTime now)
+    {
+        var app = Tracker.CurrentApp;
+        if (app == null || _locked || !_limited.Contains(app)) return;
+        if (_store.LimitStatus(app) is not { } st) return;
+
+        var used = st.Used + Tracker.UnsavedFor(app, now);
+        foreach (var s in Pending) if (string.Equals(s.App, app, StringComparison.OrdinalIgnoreCase)) used += s.End - s.Start;
+
+        int stage = LimitRule.Stage(used, st.Limit);
+        if (stage > LimitStage.GetValueOrDefault(app))
+        {
+            LimitStage[app] = stage;
+            Notify(LimitRule.Message(stage, st.Name, used, st.Limit));
+        }
+    }
+
+    static bool Notify(Alert a, bool save = true)
+    {
+        if (save)
+            try { _store.AddAlert(a.Kind, a.Title, a.Detail); }
+            catch (SqliteException e) { Log(e); }
+
+        if (_bigIcon == 0)
+        {
+            nint icon; uint id;
+            if (PrivateExtractIconsW(Environment.ProcessPath!, 0, 48, 48, &icon, &id, 1, 0) == 1) _bigIcon = icon;
+        }
+        // On Windows 10/11 a tray balloon is shown as a normal notification and kept in the notification center.
+        var d = TrayData(NIF_INFO);
+        d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
+        d.hBalloonIcon = _bigIcon;
+        Copy(a.Title, d.szInfoTitle, 64); // d is a local, so its buffers are already fixed
+        Copy(a.Detail, d.szInfo, 256);
+        return Shell_NotifyIconW(NIM_MODIFY, &d) != 0;
+    }
+
+    static void Copy(string text, char* dest, int size)
+    {
+        var n = Math.Min(text.Length, size - 1);
+        text.AsSpan(0, n).CopyTo(new Span<char>(dest, size));
+        dest[n] = '\0';
     }
 
     static void Back(DateTime now)
@@ -144,6 +226,19 @@ internal static unsafe class Program
         ExeCache.Clear(); // process ids get reused, so don't trust old entries for long
         _lastFlush = now;
         UpdateTip();
+
+        try
+        {
+            _limited = _store.LimitedPaths(); // picks up limits set in the dashboard within a minute
+            if (++_flushes % 10 == 0) _store.SaveBaselines(_watch.Baselines);
+            if (!_dayAlerted && DayRule.IsHigh(_store.TrackedToday(), _dayAverage))
+            {
+                _dayAlerted = true;
+                Notify(new("day", "Screen time is high today",
+                    $"{LimitRule.Fmt(_store.TrackedToday())} so far. Your usual day is {LimitRule.Fmt(_dayAverage!.Value)}."));
+            }
+        }
+        catch (SqliteException e) { Log(e); }
     }
 
     static string? AppOf(nint hwnd)

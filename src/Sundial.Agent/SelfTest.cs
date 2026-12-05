@@ -36,6 +36,36 @@ internal static class SelfTest
                 Check(st.SessionCount() == 2, "store merges a session split across flushes");
             }
 
+            // Limits: warn 5 min before, then at the limit, then every 30 min over.
+            var lim = TimeSpan.FromMinutes(45);
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(30), lim) == 0, "limit: early");
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(41), lim) == 1, "limit: warn");
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(45), lim) == 2, "limit: reached");
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(76), lim) == 3, "limit: still going");
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(10)) == 0, "limit: no warning for short limits");
+
+            // Background CPU: alert only after 10 busy minutes, never for the app in front.
+            var w = new ResourceWatch(new());
+            var t = t0;
+            List<Alert> got = [];
+            for (int i = 0; i <= 20; i++, t = t.AddSeconds(30))
+                got.AddRange(w.Sample([("miner.exe", 0.4, 1L << 20), ("game.exe", 0.6, 1L << 20)], t, "game.exe"));
+            Check(got.Count == 1 && got[0].Kind == "cpu" && got[0].Title.StartsWith("miner.exe"), "cpu alert");
+            got = w.Sample([("miner.exe", 0.05, 1L << 20)], t, null);
+            Check(got.Count == 0, "cpu calm");
+
+            // Memory: 3x a well-known baseline and over 1 GB.
+            var mw = new ResourceWatch(new() { ["chrome.exe"] = new Baseline(1e9, 500) });
+            Check(mw.Sample([("chrome.exe", 0, 2_000_000_000)], t0, null).Count == 0, "memory: 2x is fine");
+            Check(mw.Sample([("chrome.exe", 0, 3_200_000_000)], t0, null).Count == 1, "memory: 3x alerts");
+
+            Check(DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4)) && !DayRule.IsHigh(TimeSpan.FromHours(4.5), TimeSpan.FromHours(4)), "day rule");
+
+            var procs = new ProcessSampler();
+            procs.Sample(DateTime.UtcNow);
+            Thread.Sleep(200);
+            Check(procs.Sample(DateTime.UtcNow).Any(p => p.Name.Equals("Sundial.Agent.exe", StringComparison.OrdinalIgnoreCase) && p.Mem > 0), "process sampler");
+
             var png = Png.Encode(1, 1, [255, 0, 0, 255]);
             Check(png.AsSpan(png.Length - 4).SequenceEqual(new byte[] { 0xAE, 0x42, 0x60, 0x82 }), "png crc");
 

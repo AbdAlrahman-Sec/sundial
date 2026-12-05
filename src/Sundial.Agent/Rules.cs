@@ -1,0 +1,100 @@
+namespace Sundial.Agent;
+
+public readonly record struct Baseline(double Mem, long Samples);
+public readonly record struct Alert(string Kind, string Title, string Detail);
+
+// Daily app limits: which notification is due. Pure, so it is easy to test.
+public static class LimitRule
+{
+    public static readonly TimeSpan WarnBefore = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan RepeatEvery = TimeSpan.FromMinutes(30);
+
+    // 0 = nothing, 1 = 5 minutes left, 2 = limit reached, 3+ = still going (every 30 min over).
+    public static int Stage(TimeSpan used, TimeSpan limit)
+    {
+        if (used >= limit) return 2 + (int)((used - limit) / RepeatEvery);
+        if (limit >= TimeSpan.FromMinutes(15) && limit - used <= WarnBefore) return 1;
+        return 0;
+    }
+
+    public static Alert Message(int stage, string app, TimeSpan used, TimeSpan limit) => stage switch
+    {
+        1 => new("limit", $"{Fmt(limit - used)} left on {app}", $"You've used {Fmt(used)} of your {Fmt(limit)} daily limit."),
+        2 => new("limit", $"{app} reached its daily limit", $"{Fmt(used)} used today."),
+        _ => new("limit", $"Still on {app}", $"{Fmt(used)} today, {Fmt(used - limit)} over your {Fmt(limit)} limit."),
+    };
+
+    public static string Fmt(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))}m";
+}
+
+// Watches per-program CPU and memory (summed over all processes with the same name) for things worth a heads-up:
+//  - a background program holding a lot of CPU for 10 minutes (stuck process, miner, runaway updater)
+//  - a program using far more memory than it usually does (leak)
+public sealed class ResourceWatch
+{
+    public static readonly TimeSpan CpuWindow = TimeSpan.FromMinutes(10);
+    public const double CpuBusy = 0.20;         // share of the whole machine, all cores
+    public const double MemFactor = 3;
+    public const long MemFloor = 1L << 30;     // ignore anything under 1 GB
+    public const long MinSamples = 120;        // ~1 hour of observation before judging memory
+    static readonly TimeSpan CpuQuiet = TimeSpan.FromHours(3), MemQuiet = TimeSpan.FromHours(6);
+
+    sealed class State
+    {
+        public DateTime? BusySince;
+        public double BusyCpuSum; public int BusyCount;
+        public DateTime CpuAlerted = DateTime.MinValue, MemAlerted = DateTime.MinValue;
+    }
+
+    readonly Dictionary<string, State> _state = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Baseline> Baselines { get; }
+
+    public ResourceWatch(Dictionary<string, Baseline> baselines) => Baselines = baselines;
+
+    // cpu: share of the whole machine since the previous sample. foreground: exe name of the app in front (exempt from CPU alerts).
+    public List<Alert> Sample(IEnumerable<(string Name, double Cpu, long Mem)> programs, DateTime now, string? foreground)
+    {
+        var alerts = new List<Alert>();
+        foreach (var (name, cpu, mem) in programs)
+        {
+            var s = _state.TryGetValue(name, out var st) ? st : _state[name] = new State();
+
+            // CPU: count only while the program is in the background; the app you are using may well be busy.
+            bool busy = cpu >= CpuBusy && !string.Equals(name, foreground, StringComparison.OrdinalIgnoreCase);
+            if (!busy) { s.BusySince = null; s.BusyCpuSum = 0; s.BusyCount = 0; }
+            else
+            {
+                s.BusySince ??= now;
+                s.BusyCpuSum += cpu; s.BusyCount++;
+                if (now - s.BusySince >= CpuWindow && now - s.CpuAlerted >= CpuQuiet)
+                {
+                    s.CpuAlerted = now;
+                    alerts.Add(new("cpu", $"{name} is busy in the background",
+                        $"About {s.BusyCpuSum / s.BusyCount:P0} CPU for the last {(int)(now - s.BusySince.Value).TotalMinutes} minutes."));
+                }
+            }
+
+            // Memory: compare with this program's own long-run average, then fold the sample into it.
+            var b = Baselines.GetValueOrDefault(name);
+            if (b.Samples >= MinSamples && mem >= MemFloor && mem >= b.Mem * MemFactor && now - s.MemAlerted >= MemQuiet)
+            {
+                s.MemAlerted = now;
+                alerts.Add(new("memory", $"{name} is using {mem / (double)(1L << 30):0.0} GB",
+                    $"About {mem / b.Mem:0}× its usual memory."));
+            }
+            const double Alpha = 0.002; // slow average: a 30 s sample moves it ~0.2%, so a leak can't quickly become "usual"
+            Baselines[name] = b.Samples == 0 ? new(mem, 1) : new(b.Mem + (mem - b.Mem) * Alpha, b.Samples + 1);
+        }
+        return alerts;
+    }
+}
+
+// Screen time well above the user's own average: once per day.
+public static class DayRule
+{
+    public static bool IsHigh(TimeSpan today, TimeSpan? average) =>
+        average is { } avg && avg > TimeSpan.FromMinutes(30) && today >= avg + Max(TimeSpan.FromHours(1), avg * 0.5);
+
+    static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+}

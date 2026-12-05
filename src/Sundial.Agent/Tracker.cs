@@ -46,6 +46,15 @@ public sealed class Tracker
         _paused = paused;
     }
 
+    // Time for `app` not yet handed out by Drain: finished sessions plus the one running now.
+    public TimeSpan UnsavedFor(string app, DateTime now)
+    {
+        var t = TimeSpan.Zero;
+        foreach (var s in _done) if (string.Equals(s.App, app, StringComparison.OrdinalIgnoreCase)) t += s.End - s.Start;
+        if (string.Equals(_app, app, StringComparison.OrdinalIgnoreCase) && !_paused && !_away && now > _start) t += now - _start;
+        return t;
+    }
+
     // Closes the running session at `now` (it restarts immediately) and hands back everything finished.
     public List<Session> Drain(DateTime now)
     {

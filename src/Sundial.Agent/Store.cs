@@ -32,7 +32,25 @@ public sealed class Store : IDisposable
                 end_ms   INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS sessions_start ON sessions(start_ms);
+            CREATE INDEX IF NOT EXISTS sessions_app_end ON sessions(app_id, end_ms);
+            CREATE TABLE IF NOT EXISTS limits (
+                app_id  INTEGER PRIMARY KEY REFERENCES apps(id),
+                minutes INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS alerts (
+                id      INTEGER PRIMARY KEY,
+                time_ms INTEGER NOT NULL,
+                kind    TEXT NOT NULL,
+                title   TEXT NOT NULL,
+                detail  TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS baselines (
+                name    TEXT PRIMARY KEY,
+                mem     REAL NOT NULL,
+                samples INTEGER NOT NULL
+            );
             """);
+        _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
     }
 
     public void Save(IReadOnlyList<Session> sessions)
@@ -75,6 +93,66 @@ public sealed class Store : IDisposable
         long midnight = Ms(DateTime.Today.ToUniversalTime());
         long ms = Scalar("SELECT COALESCE(SUM(end_ms - MAX(start_ms, $m)), 0) FROM sessions WHERE end_ms > $m", ("$m", midnight));
         return TimeSpan.FromMilliseconds(ms);
+    }
+
+    // Paths of apps that have a daily limit. Reloaded once a minute, so the per-tick check stays a hash lookup.
+    public HashSet<string> LimitedPaths()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var c = Cmd("SELECT a.path FROM limits l JOIN apps a ON a.id = l.app_id", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) set.Add(r.GetString(0));
+        return set;
+    }
+
+    // Today's saved time and the limit for one app; null if it has no limit.
+    public (string Name, TimeSpan Used, TimeSpan Limit)? LimitStatus(string path)
+    {
+        using var c = Cmd("""
+            SELECT a.name, l.minutes,
+                   COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0)
+            FROM apps a JOIN limits l ON l.app_id = a.id
+            WHERE a.path = $p
+            """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", path)]);
+        using var r = c.ExecuteReader();
+        if (!r.Read()) return null;
+        return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(2)), TimeSpan.FromMinutes(r.GetInt64(1)));
+    }
+
+    // Average tracked time per day over the 7 days before today (days with no data don't count).
+    public TimeSpan? DailyAverage()
+    {
+        var midnight = DateTime.Today.ToUniversalTime();
+        using var c = Cmd("""
+            SELECT AVG(t) FROM (
+                SELECT SUM(end_ms - start_ms) AS t FROM sessions
+                WHERE start_ms >= $from AND start_ms < $to
+                GROUP BY date(start_ms / 1000, 'unixepoch', 'localtime'))
+            """, [("$from", Ms(midnight.AddDays(-7))), ("$to", Ms(midnight))]);
+        var v = c.ExecuteScalar();
+        return v is DBNull or null ? null : TimeSpan.FromMilliseconds(Convert.ToDouble(v));
+    }
+
+    public void AddAlert(string kind, string title, string detail) =>
+        Exec("INSERT INTO alerts (time_ms, kind, title, detail) VALUES ($t, $k, $ti, $d)",
+            ("$t", Ms(DateTime.UtcNow)), ("$k", kind), ("$ti", title), ("$d", detail));
+
+    public Dictionary<string, Baseline> LoadBaselines()
+    {
+        var d = new Dictionary<string, Baseline>(StringComparer.OrdinalIgnoreCase);
+        using var c = Cmd("SELECT name, mem, samples FROM baselines", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) d[r.GetString(0)] = new Baseline(r.GetDouble(1), r.GetInt64(2));
+        return d;
+    }
+
+    public void SaveBaselines(IReadOnlyDictionary<string, Baseline> all)
+    {
+        using var tx = _db.BeginTransaction();
+        foreach (var (name, b) in all)
+            Exec("INSERT INTO baselines (name, mem, samples) VALUES ($n, $m, $s) ON CONFLICT(name) DO UPDATE SET mem = $m, samples = $s",
+                ("$n", name), ("$m", b.Mem), ("$s", b.Samples));
+        tx.Commit();
     }
 
     long AppId(string path)
