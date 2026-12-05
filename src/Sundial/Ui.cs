@@ -46,15 +46,6 @@ public static class Ui
     });
 
     // What a custom alert does, in words: (title, explanation). Mirrors RuleWatch in the agent.
-    public static (string Title, string Detail) RuleText(string kind, int value) => kind switch
-    {
-        "screen" => ($"Screen time over {Short(value)}", "Once a day, when today's total gets there."),
-        "break" => ($"Break every {Short(value)}", "After this long at the PC without a break, and again until you take one."),
-        "cpu" => ($"CPU above {value}%", "When the whole processor stays this busy for 5 minutes."),
-        "ram" => ($"Memory above {value}%", "When this much memory stays in use for 5 minutes."),
-        _ => (kind, ""),
-    };
-
     // The first day of the week from Windows' region settings (the app runs with invariant culture).
     public static DayOfWeek FirstDayOfWeek()
     {

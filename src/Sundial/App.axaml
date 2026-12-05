@@ -112,6 +112,37 @@
     <Style Selector="Button.icon.on">
       <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     </Style>
+    <!-- A value you click to change, with a chevron: "1h a day", "80%" -->
+    <Style Selector="Button.value">
+      <Setter Property="Background" Value="{DynamicResource Fill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinWidth" Value="96" />
+      <Setter Property="Padding" Value="11,0,9,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.value Path">
+      <Setter Property="Stroke" Value="{DynamicResource Muted}" />
+    </Style>
+    <Style Selector="Button.value:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.value.on">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.value.on:pointerover /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.value.on Path">
+      <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    </Style>
+
     <!-- Popup buttons -->
     <Style Selector="Button.flat, Button.primary">
       <Setter Property="Height" Value="34" />

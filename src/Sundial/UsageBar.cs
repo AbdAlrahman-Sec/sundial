@@ -28,6 +28,7 @@ public sealed class UsageBar : Control
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width, h = 6, y = (Bounds.Height - h) / 2, r = h / 2;
+        if (w < 2) return; // not laid out yet
         double used = Math.Clamp(Used, 0, 1) * w;
         bool hasLimit = Limit >= 0;
         double limit = Math.Clamp(Limit, 0, 1) * w;

@@ -188,6 +188,8 @@ public static class Data
         Write(RulesTable + "INSERT INTO rules (kind, value) VALUES ($k, $v);", ("$k", kind), ("$v", value));
     public static void SetRuleEnabled(long id, bool on) =>
         Write("UPDATE rules SET enabled = $e WHERE id = $id;", ("$e", on ? 1 : 0), ("$id", id));
+    public static void SetRuleValue(long id, int value) =>
+        Write("UPDATE rules SET value = $v, enabled = 1 WHERE id = $id;", ("$v", value), ("$id", id));
     public static void DeleteRule(long id) => Write("DELETE FROM rules WHERE id = $id;", ("$id", id));
 
     static void Write(string sql, params (string, object)[] args)
