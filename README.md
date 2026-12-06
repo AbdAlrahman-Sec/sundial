@@ -14,7 +14,7 @@ For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside
 
 The **Test** tab asks for admin permission to count a game's frame rate. Say no and the test still runs, without FPS.
 
-**Update:** quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
+**Update:** quit Sundial (right-click the icon, then **â‹¯** â†’ **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
 
 **Uninstall:** turn off **Open at sign-in**, quit Sundial, then delete its folder. To remove your data too, delete `%LOCALAPPDATA%\Sundial`.
 
@@ -39,7 +39,7 @@ dotnet build src\Sundial -c Release
 bin\Release\Sundial.Agent.exe
 ```
 
-Left-click the tray icon to open the dashboard, right-click for the popup (today at a glance, pause, system load). Open data folder and Quit live in the popup's ⋯ menu; Shift+right-click still shows the classic tray menu. The UI process stays warm for 5 minutes after its last window closes, so the next click opens instantly.
+Left-click the tray icon to open the dashboard, right-click for the popup (today at a glance, pause, system load). Open data folder and Quit live in the popup's â‹¯ menu; Shift+right-click still shows the classic tray menu. The UI process stays warm for 5 minutes after its last window closes, so the next click opens instantly.
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass).
 
@@ -52,16 +52,16 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 - **Blocks, Focus, Goals, Projects:** apps blocked once their limit is reached, focus sessions that block chosen apps, daily goals per category or for focus, and time grouped by project from keywords.
 - **Apps:** every app Sundial has seen, searchable, with today, last 7 days and all time. Set a daily limit here even for an app you haven't opened today.
 - **Limits:** all your daily app limits in one place (**Add limit** picks an app and a time), plus **custom alerts**: screen time today over X, a break reminder every X of non-stop use, CPU above X% or memory above X% for 5 minutes. Each custom alert can be switched off or removed.
-- **Alerts:** every notification Sundial has sent, grouped by day, filterable by kind.
-- **Settings:** open at sign-in, how long without input counts as away, which notifications are on, theme, and where the data lives.
+- **Alerts:** every notification Sundial has sent, grouped by day and filterable by kind; **Manage** turns each kind on or off and sets the sensitivity.
+- **Settings:** open at sign-in, how long without input counts as away, theme, and where the data lives.
 
 ## Limits and alerts
 
 - **Daily limits:** on the Limits page (**Add limit**), or the hourglass next to an app on the Day and Apps pages. Sundial notifies you 5 minutes before the limit, when you reach it, and every 30 minutes after.
 - **Background CPU:** a program (not the one you are using) holding 20% or more of the whole CPU for 10 minutes.
-- **Memory:** a program using 3× its own usual memory and over 1 GB. "Usual" is learned on your PC, so this starts after about an hour of observation.
+- **Memory:** a program using 3Ã— its own usual memory and over 1 GB. "Usual" is learned on your PC, so this starts after about an hour of observation.
 - **Screen time:** once a day, when today is well above your 7-day average.
 
 Alerts also appear in the dashboard's Alerts list. `Sundial.Agent.exe --test-notify` shows one test notification.
 
-Each kind can be turned off in Settings. **Sensitivity** (Less / Normal / More) moves the CPU, memory and screen-time thresholds; limits always fire at the exact time you set.
+Each kind can be turned off on the Alerts page, under **Manage**. **Sensitivity** (Less / Normal / More) moves the CPU, memory and screen-time thresholds; limits always fire at the exact time you set.
