@@ -47,6 +47,7 @@ internal static unsafe class Program
     static readonly SystemStats Sys = new();
     static readonly Temps Temps = new();
     static readonly TempWatch _hot = new();
+    static readonly LeakWatch Leaks = new();
     static Dictionary<string, int> _categoryLimits = new();
     static List<(long Id, string Kind, string Target, int Minutes)> _goals = [];
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
@@ -282,6 +283,12 @@ internal static unsafe class Program
         {
             foreach (var (device, app) in Watch.DevicesInUse(programs.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)))
                 Once($"{device}:{app}", WatchRule.Device(device, app));
+            if (_ticks % 120 == 0)
+            {
+                var counts = Sampler.Names.Values.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                foreach (var a in Leaks.Sample(programs.Select(p => (p.Name, p.Mem, counts.GetValueOrDefault(p.Name, 1)))))
+                    Once("leak:" + a.Title, a);
+            }
             if (_ticks % 120 == 0)
                 foreach (var (drive, free, total) in Watch.Drives())
                     if (WatchRule.DiskLow(free, total)) Once("disk:" + drive, WatchRule.Disk(drive, free, total));

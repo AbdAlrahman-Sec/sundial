@@ -187,6 +187,18 @@ internal static class SelfTest
             Check(WatchRule.Protection("antivirus", 0) == null && WatchRule.Protection("firewall", 1) == null
                   && WatchRule.Protection("firewall", 2)?.Title == "The firewall is off" && WatchRule.Protection("antivirus", 3)?.Kind == "protection", "protection off");
 
+            const long M = 1L << 20;
+            var climb = Enumerable.Range(0, 12).Select(i => (800 * M + i * 120 * M, 1)).ToList();         // 0.8 -> 2.1 GB, one process
+            var saw = Enumerable.Range(0, 12).Select(i => ((i % 4 == 3 ? 800 : 800 + i * 150) * M, 1)).ToList(); // climbs, then drops back
+            var tabs = climb.Select((x, i) => (x.Item1, 1 + i)).ToList();                                     // grows with more processes
+            var small = Enumerable.Range(0, 12).Select(i => (200 * M + i * 20 * M, 1)).ToList();             // +220 MB only
+            var leaks = new LeakWatch();
+            var fired = Enumerable.Range(0, 12).SelectMany(i => leaks.Sample([("Game.exe", climb[i].Item1, 1)])).ToList();
+            Check(LeakWatch.Leaking(climb) is ({ }, { }) && LeakWatch.Leaking(saw) == (null, null) && LeakWatch.Leaking(tabs) == (null, null)
+                  && LeakWatch.Leaking(small) == (null, null) && LeakWatch.Leaking(climb.Take(11).ToList()) == (null, null)
+                  && fired.Count == 1 && fired[0].Title == "Game.exe may be leaking memory" && fired[0].Detail.StartsWith("It grew from 800 MB to 1.8 GB")
+                  && new LeakWatch().Sample([("vmmemWSL", 1, 1)]).Count == 0, "memory leak");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

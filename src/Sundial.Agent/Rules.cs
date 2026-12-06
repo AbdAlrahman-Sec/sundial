@@ -446,3 +446,45 @@ public static class WatchRule
     public static Alert Device(string device, string app) =>
         new("privacy", $"{app} is using your {(device == "webcam" ? "camera" : "microphone")}", "Sundial tells you once a day for each app.");
 }
+
+// A slow leak: memory that keeps climbing for 2 hours and never comes back down, with no more processes than before
+// (a browser opening tabs grows too, but with more processes). Fed every 10 minutes; a few numbers per program.
+public sealed class LeakWatch
+{
+    public const int Samples = 12; // 2 hours at one every 10 minutes
+    static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase)
+        { "Memory Compression", "System", "Registry", "Secure System", "vmmem", "vmmemWSL" }; // Windows' own, and VMs that grow by design
+    readonly Dictionary<string, Queue<(long Mem, int Count)>> _seen = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<Alert> Sample(IEnumerable<(string Name, long Mem, int Count)> programs)
+    {
+        var alerts = new List<Alert>();
+        var now = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, mem, count) in programs)
+        {
+            if (Skip.Contains(name)) continue;
+            now.Add(name);
+            if (!_seen.TryGetValue(name, out var q)) _seen[name] = q = new();
+            q.Enqueue((mem, count));
+            if (q.Count > Samples) q.Dequeue();
+            if (Leaking(q.ToList()) is ({ } from, { } to)) alerts.Add(Message(name, from, to));
+        }
+        foreach (var gone in _seen.Keys.Where(k => !now.Contains(k)).ToList()) _seen.Remove(gone); // closed: start over
+        return alerts;
+    }
+
+    // The lowest point of each half hour keeps rising, ending at least 1.5x and 512 MB above where it started.
+    public static (long? From, long? To) Leaking(IReadOnlyList<(long Mem, int Count)> s)
+    {
+        if (s.Count < Samples || s[^1].Count > s[0].Count) return (null, null);
+        int q = s.Count / 4;
+        var floors = Enumerable.Range(0, 4).Select(i => s.Skip(i * q).Take(q).Min(x => x.Mem)).ToList();
+        for (int i = 1; i < 4; i++) if (floors[i] <= floors[i - 1]) return (null, null);
+        return floors[3] - floors[0] >= 512L << 20 && floors[3] >= floors[0] * 1.5 ? (floors[0], floors[3]) : (null, null);
+    }
+
+    static string Gb(long b) => b >= 1L << 30 ? $"{b / (double)(1L << 30):0.0} GB" : $"{b >> 20} MB";
+
+    public static Alert Message(string name, long from, long to) => new("leak", $"{name} may be leaking memory",
+        $"It grew from {Gb(from)} to {Gb(to)} over the last 2 hours and never came back down. Restarting it gives the memory back.");
+}

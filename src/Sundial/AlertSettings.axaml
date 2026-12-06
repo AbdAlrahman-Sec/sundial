@@ -86,6 +86,18 @@
         <Border Classes="row">
           <Grid ColumnDefinitions="30,12,*,16,Auto">
             <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+              <Path x:Name="IconLeak" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+            </Border>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="Memory leak" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="A program whose memory keeps climbing for 2 hours, at least 1.5× and 512 MB, without coming back down. Once a day per program." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="4" Tag="leak" IsCheckedChanged="OnAlert" />
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="30,12,*,16,Auto">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
               <Path x:Name="IconTemp" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
             </Border>
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
