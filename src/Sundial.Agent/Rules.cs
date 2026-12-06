@@ -488,3 +488,19 @@ public sealed class LeakWatch
     public static Alert Message(string name, long from, long to) => new("leak", $"{name} may be leaking memory",
         $"It grew from {Gb(from)} to {Gb(to)} over the last 2 hours and never came back down. Restarting it gives the memory back.");
 }
+
+// Restart reminders: a long time since the last restart, or Windows Update waiting on one.
+public static class RestartRule
+{
+    public const int UptimeDays = 14;
+
+    // At 14 days, then every 3 days, so it reminds without nagging.
+    public static Alert? Uptime(double days) => days >= UptimeDays && ((int)days - UptimeDays) % 3 == 0
+        ? new("restart", $"Your PC hasn't restarted in {(int)days} days", "A restart clears out memory and finishes pending updates, and Windows runs smoother after one.")
+        : null;
+
+    // Windows asks on its own at first, so Sundial only speaks up once an update has waited a full day.
+    public static Alert? Update(DateTime? pendingSince, DateTime now) => pendingSince is { } since && now - since >= TimeSpan.FromDays(1)
+        ? new("restart", "Windows Update is waiting for a restart", $"Updates have been ready since {since:dddd}. Restart when it suits you to finish installing them.")
+        : null;
+}

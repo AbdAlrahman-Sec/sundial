@@ -20,6 +20,7 @@ public partial class AlertSettings : UserControl
         IconLeak.Data = Ui.KindIcon("leak");
         IconReview.Data = Ui.KindIcon("review");
         IconDisk.Data = Ui.KindIcon("disk");
+        IconRestart.Data = Ui.KindIcon("restart");
         IconStartup.Data = Ui.KindIcon("startup");
         IconPrivacy.Data = Ui.KindIcon("privacy");
         IconRemote.Data = Ui.KindIcon("remote");

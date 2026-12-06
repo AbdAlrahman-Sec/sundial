@@ -199,6 +199,12 @@ internal static class SelfTest
                   && fired.Count == 1 && fired[0].Title == "Game.exe may be leaking memory" && fired[0].Detail.StartsWith("It grew from 800 MB to 1.8 GB")
                   && new LeakWatch().Sample([("vmmemWSL", 1, 1)]).Count == 0, "memory leak");
 
+            var mon = new DateTime(2026, 12, 7, 10, 0, 0);
+            Check(RestartRule.Uptime(13.9) == null && RestartRule.Uptime(14.2)?.Title == "Your PC hasn't restarted in 14 days"
+                  && RestartRule.Uptime(15.5) == null && RestartRule.Uptime(17.1) != null && RestartRule.Uptime(18) == null
+                  && RestartRule.Update(null, mon) == null && RestartRule.Update(mon, mon.AddHours(23)) == null
+                  && RestartRule.Update(mon, mon.AddDays(1))?.Detail.Contains("since Monday") == true, "restart needed");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

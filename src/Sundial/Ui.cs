@@ -31,7 +31,7 @@ public static class Ui
     }
 
     // Alert kinds the agent writes, with a label and a 16-px line icon.
-    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("rule", "Custom"), ("cpu", "CPU"), ("memory", "Memory"), ("leak", "Memory leak"), ("day", "Screen time"), ("temp", "Temperature"), ("review", "Weekly review"), ("focus", "Focus"), ("goal", "Goals"), ("disk", "Disk space"), ("startup", "Startup"), ("privacy", "Camera & mic"), ("remote", "Remote access"), ("protection", "Protection")];
+    public static readonly (string Kind, string Label)[] Kinds = [("limit", "Limits"), ("rule", "Custom"), ("cpu", "CPU"), ("memory", "Memory"), ("leak", "Memory leak"), ("day", "Screen time"), ("temp", "Temperature"), ("review", "Weekly review"), ("focus", "Focus"), ("goal", "Goals"), ("disk", "Disk space"), ("restart", "Restart"), ("startup", "Startup"), ("privacy", "Camera & mic"), ("remote", "Remote access"), ("protection", "Protection")];
 
     public static Geometry KindIcon(string kind) => Geometry.Parse(kind switch
     {
@@ -44,6 +44,7 @@ public static class Ui
         "temp" => "M6.5,2.5 A1.5,1.5 0 0 1 9.5,2.5 V9.2 A3,3 0 1 1 6.5,9.2 Z M8,6 V10.5",
         "goal" => "M4,14 V2.5 M4,3 H12 L10,6 L12,9 H4",
         "leak" => "M2,7 H14 V12 H2 Z M4.5,12 V14 M8,12 V14 M11.5,12 V14 M8,5.5 V1.5 M6,3.5 L8,1.5 L10,3.5",
+        "restart" => "M13,8 A5,5 0 1 1 11.5,4.5 M12,1.8 V4.8 H9",
         "disk" => "M2,9 H14 V13 H2 Z M2,9 L4,3 H12 L14,9 M11,11 L11.1,11",
         "startup" => "M8,2 V7.5 M4.6,4.6 A5,5 0 1 0 11.4,4.6",
         "remote" => "M2,3 H14 V11 H2 Z M5.5,14 H10.5 M8,11 V14 M6,7 H10 M8.5,5.5 L10,7 L8.5,8.5",

@@ -289,6 +289,7 @@ internal static unsafe class Program
                 foreach (var a in Leaks.Sample(programs.Select(p => (p.Name, p.Mem, counts.GetValueOrDefault(p.Name, 1)))))
                     Once("leak:" + a.Title, a);
             }
+            if (_ticks % 120 == 0) CheckRestart();
             if (_ticks % 120 == 0)
                 foreach (var (drive, free, total) in Watch.Drives())
                     if (WatchRule.DiskLow(free, total)) Once("disk:" + drive, WatchRule.Disk(drive, free, total));
@@ -321,6 +322,23 @@ internal static unsafe class Program
         _settings["startup_known"] = text;
         try { _store.SaveSetting("startup_known", text); }
         catch (SqliteException e) { Log(e); }
+    }
+
+    // When Windows Update first asked for a restart is remembered, so a restart of Sundial doesn't reset the wait.
+    static void CheckRestart()
+    {
+        if (RestartRule.Uptime(Environment.TickCount64 / 86_400_000.0) is { } up) Once("restart:uptime", up);
+        bool pending = Watch.UpdateRestartPending();
+        var saved = _settings.GetValueOrDefault("restart_pending_since") ?? "";
+        DateTime? since = DateTime.TryParse(saved, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+        var keep = !pending ? "" : since?.ToString("o") ?? DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+        if (keep != saved)
+        {
+            _settings["restart_pending_since"] = keep;
+            try { _store.SaveSetting("restart_pending_since", keep); }
+            catch (SqliteException e) { Log(e); }
+        }
+        if (pending && RestartRule.Update(since, DateTime.Now) is { } a) Once("restart:update", a);
     }
 
     static void CheckRemote()

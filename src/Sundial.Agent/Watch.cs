@@ -66,6 +66,15 @@ static class Watch
             if (Native.WscGetSecurityProviderHealth(flag, out var health) == 0) yield return (name, health);
     }
 
+    // Windows Update or a servicing step that needs a restart to finish.
+    public static bool UpdateRestartPending()
+    {
+        foreach (var path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
+                                     @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending" })
+            using (var k = Registry.LocalMachine.OpenSubKey(path)) if (k != null) return true;
+        return false;
+    }
+
     public static IEnumerable<(string Drive, long Free, long Total)> Drives()
     {
         foreach (var d in DriveInfo.GetDrives())

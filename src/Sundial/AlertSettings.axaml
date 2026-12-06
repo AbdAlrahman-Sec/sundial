@@ -134,6 +134,18 @@
         <Border Classes="row">
           <Grid ColumnDefinitions="30,12,*,16,Auto">
             <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
+              <Path x:Name="IconRestart" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+            </Border>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="Restart needed" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="After 14 days without a restart (then every 3 days), or when Windows Update has waited a day for one." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="4" Tag="restart" IsCheckedChanged="OnAlert" />
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="30,12,*,16,Auto">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Fill}">
               <Path x:Name="IconStartup" Classes="kind" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
             </Border>
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
