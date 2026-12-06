@@ -16,7 +16,7 @@ The **Test** tab asks for admin permission to count a game's frame rate. Say no 
 
 **Update:** quit Sundial (right-click the icon, then **â‹¯** â†’ **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
 
-**Uninstall:** turn off **Open at sign-in**, quit Sundial, then delete its folder. To remove your data too, delete `%LOCALAPPDATA%\Sundial`.
+**Uninstall:** turn off **Open at sign-in**, quit Sundial, then delete its folder. To remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. To remove your data too, delete `%LOCALAPPDATA%\Sundial`.
 
 ## How it is built
 

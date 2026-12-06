@@ -121,10 +121,12 @@ internal static unsafe class Program
         AddressBar.Start(_hwnd, WM_ADDRESS);
         if (notifyTest)
         {
-            bool shown = Notify(new("test", "Sundial notifications work", "This is a test from Sundial."), save: false);
+            var test = new Alert("test", "Sundial notifications work", "This is a test from Sundial.");
+            if (Toast.Show(test.Title, test.Detail)) return 0;
+            bool shown = Notify(test, save: false); // 2: only the tray balloon fallback worked
             Thread.Sleep(6000);
             RemoveTrayIcon();
-            return shown ? 0 : 1;
+            return shown ? 2 : 1;
         }
         _hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
         WTSRegisterSessionNotification(_hwnd, 0);
@@ -540,7 +542,8 @@ internal static unsafe class Program
             nint icon; uint id;
             if (PrivateExtractIconsW(Environment.ProcessPath!, 0, 48, 48, &icon, &id, 1, 0) == 1) _bigIcon = icon;
         }
-        // On Windows 10/11 a tray balloon is shown as a normal notification and kept in the notification center.
+        if (Toast.Show(a.Title, a.Detail)) return true;
+        // Fallback: a tray balloon. It shows, but isn't kept in the notification center and is dropped during Do not disturb.
         var d = TrayData(NIF_INFO);
         d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
         d.hBalloonIcon = _bigIcon;

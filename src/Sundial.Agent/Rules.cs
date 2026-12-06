@@ -144,7 +144,7 @@ public sealed class ResourceWatch
                 {
                     s.CpuAlerted = now;
                     alerts.Add(new("cpu", $"{name} is busy in the background",
-                        $"About {s.BusyCpuSum / s.BusyCount:P0} CPU for the last {(int)(now - s.BusySince.Value).TotalMinutes} minutes."));
+                        $"About {s.BusyCpuSum / s.BusyCount * 100:0}% CPU for the last {(int)(now - s.BusySince.Value).TotalMinutes} minutes."));
                 }
             }
 
@@ -171,7 +171,7 @@ public sealed class ResourceWatch
         var top = programs.Where(p => !System.Contains(p.Name)).OrderByDescending(p => p.Mem).Take(3)
             .Select(p => $"{Path.GetFileNameWithoutExtension(p.Name)} {p.Mem / (double)(1L << 30):0.0} GB");
         return new("memory", "Memory is running low",
-            $"{load:P0} of {totalGb:0} GB in use. Using the most: {string.Join(", ", top)}. Closing one frees it up.");
+            $"{load * 100:0}% of {totalGb:0} GB in use. Using the most: {string.Join(", ", top)}. Closing one frees it up.");
     }
 }
 
@@ -264,7 +264,7 @@ public sealed class RuleWatch
                     break;
                 case "cpu":
                     if (Sustained(r, cpu * 100, now) && now - last >= Quiet)
-                        a = new("rule", $"CPU above {r.Value}%", $"{cpu:P0} for the last 5 minutes{(topCpu != null ? $". Busiest: {topCpu}" : "")}.");
+                        a = new("rule", $"CPU above {r.Value}%", $"{cpu * 100:0}% for the last 5 minutes{(topCpu != null ? $". Busiest: {topCpu}" : "")}.");
                     break;
                 case "ram":
                     if (Sustained(r, ram * 100, now) && now - last >= Quiet)

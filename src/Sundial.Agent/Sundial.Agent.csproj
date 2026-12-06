@@ -21,4 +21,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The icon Windows shows on Sundial's notifications (see Toast.cs). -->
+    <None Update="sundial.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
