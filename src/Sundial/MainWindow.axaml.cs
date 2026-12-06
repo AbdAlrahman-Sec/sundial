@@ -40,19 +40,20 @@ public partial class MainWindow : Window
             : $"{s.App} · {s.Start:HH:mm} – {s.End:HH:mm} · {Ui.Format(s.End - s.Start)}";
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
-        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (_page != "settings") Reload(); });
+        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (!Editing) Reload(); });
         _live.Start();
         _refresh.Start();
         Activated += (_, _) =>
         {
-            if (_page == "settings") return;
+            if (Editing) return;
             Reload();
             // The agent saves on the focus switch that brought us here; read again once it has.
-            DispatcherTimer.RunOnce(() => { if (_page != "settings") Reload(); }, TimeSpan.FromMilliseconds(400));
+            DispatcherTimer.RunOnce(() => { if (!Editing) Reload(); }, TimeSpan.FromMilliseconds(400));
         };
     }
 
     string _page = "day";
+    bool Editing => _page is "settings" or "alertsettings"; // pages with inputs: no timed reloads under the cursor
 
     void OnNav(object? sender, RoutedEventArgs e)
     {
@@ -79,6 +80,7 @@ public partial class MainWindow : Window
         GoalsPage.IsVisible = page == "goals";
         ProjectsPage.IsVisible = page == "projects";
         AlertsPage.IsVisible = page == "alerts";
+        AlertSettingsPage.IsVisible = page == "alertsettings";
         SettingsPage.IsVisible = page == "settings";
         Reload();
     }
@@ -101,6 +103,7 @@ public partial class MainWindow : Window
             case "goals": GoalsPage.Load(); break;
             case "projects": ProjectsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
+            case "alertsettings": AlertSettingsPage.Load(); break;
             case "settings": SettingsPage.Load(); break;
         }
     }

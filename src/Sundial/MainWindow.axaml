@@ -141,10 +141,17 @@
                 <TextBlock Text="Test" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alerts">
+            <TextBlock Classes="caption" Text="Alerts" Margin="10,14,0,4" />
+            <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alert history">
               <StackPanel Orientation="Horizontal" Spacing="9">
                 <Path Data="M4,11 V7 A4,4 0 0 1 12,7 V11 L13,12 H3 Z M6.5,14 H9.5" />
-                <TextBlock Text="Alerts" VerticalAlignment="Center" />
+                <TextBlock Text="History" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Tag="alertsettings" Click="OnNav" AutomationProperties.Name="Alert settings">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M2.5,4.5 H13.5 M2.5,11.5 H13.5 M5.5,3 V6 M10.5,10 V13" />
+                <TextBlock Text="Settings" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -165,6 +172,7 @@
     <local:GoalsPage x:Name="GoalsPage" Grid.Column="1" IsVisible="False" />
     <local:ProjectsPage x:Name="ProjectsPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />
+    <local:AlertSettings x:Name="AlertSettingsPage" Grid.Column="1" IsVisible="False" />
     <local:SettingsPage x:Name="SettingsPage" Grid.Column="1" IsVisible="False" />
 
     <!-- Day -->

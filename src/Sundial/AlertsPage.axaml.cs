@@ -22,7 +22,6 @@ public partial class AlertsPage : UserControl
 
     public void Load()
     {
-        if (Manage.IsVisible) Manage.Load();
         var all = Data.AlertHistory(null);
         var now = DateTime.Now;
         var week = all.Where(a => a.Time >= DateTime.Today.AddDays(-6)).ToList();
@@ -43,7 +42,7 @@ public partial class AlertsPage : UserControl
                 var (page, action) = a.Kind == "limit" && a.Title.EndsWith(" is blocked for today") ? ("blocks", "Blocks")
                     : a.Kind == "focus" ? ("focus", "Focus")
                     : a.Kind == "goal" ? ("goals", "Goals")
-                    : a.Kind is "limit" or "rule" ? ("limits", "Limits") : ("manage", "Manage");
+                    : a.Kind is "limit" or "rule" ? ("limits", "Limits") : ("alertsettings", "Settings");
                 var mins = (now - a.Time).TotalMinutes;
                 var time = mins < 1 ? "Just now" : mins < 60 ? $"{(int)mins} min ago" : a.Time.ToString("HH:mm");
                 return new AlertEntry(a.Title, a.Detail, time, Ui.KindIcon(a.Kind), a.Kind is "cpu" or "diskio" or "memory" or "leak" or "temp" or "disk" or "startup" or "remote" or "protection",
@@ -80,18 +79,8 @@ public partial class AlertsPage : UserControl
     void OnOpen(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not AlertEntry a) return;
-        if (a.Page == "manage") Show(manage: true);
-        else Open?.Invoke(a.Page);
+        Open?.Invoke(a.Page);
     }
 
-    void OnView(object? sender, RoutedEventArgs e) => Show(manage: sender == ViewManage);
-
-    void Show(bool manage)
-    {
-        Manage.IsVisible = manage;
-        HistoryView.IsVisible = !manage;
-        ViewManage.Classes.Set("on", manage);
-        ViewHistory.Classes.Set("on", !manage);
-        Load();
-    }
+    void OnSettings(object? sender, RoutedEventArgs e) => Open?.Invoke("alertsettings");
 }

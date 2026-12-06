@@ -14,7 +14,7 @@ internal static unsafe partial class Native
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     public const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
     public const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
-    public const uint NIIF_USER = 4, NIIF_LARGE_ICON = 0x20, NIIF_RESPECT_QUIET_TIME = 0x80;
+    public const uint NIIF_USER = 4, NIIF_LARGE_ICON = 0x20, NIIF_RESPECT_QUIET_TIME = 0x80, NIIF_NOSOUND = 0x10;
     public const uint NIN_BALLOONUSERCLICK = 0x405;
     public const uint MF_STRING = 0, MF_GRAYED = 1, MF_SEPARATOR = 0x800;
     public const uint TPM_RIGHTBUTTON = 2, TPM_RETURNCMD = 0x100, TPM_NONOTIFY = 0x80;

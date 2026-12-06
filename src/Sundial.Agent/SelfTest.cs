@@ -336,6 +336,18 @@ internal static class SelfTest
             Check(DayRule.IsHigh(TimeSpan.FromHours(5.1), TimeSpan.FromHours(4), Thresholds.High)
                   && !DayRule.IsHigh(TimeSpan.FromHours(6), TimeSpan.FromHours(4), Thresholds.Low), "day rule sensitivity");
             Check(Thresholds.For("nonsense") == Thresholds.Normal, "unknown level is normal");
+            var custom = Thresholds.From(new Dictionary<string, string>
+                { ["sensitivity"] = "custom", ["t.cpu.percent"] = "50", ["t.temp.cpu"] = "999", ["t.disk.gb"] = "x" });
+            Check(custom.CpuBusy == 0.5 && custom.CpuTemp == 110 && custom.DiskFreeFloor == 20L << 30 && custom.CpuWindow == Thresholds.Normal.CpuWindow
+                  && Thresholds.From(new Dictionary<string, string> { ["sensitivity"] = "high", ["t.cpu.percent"] = "50" }).CpuBusy == 0.10
+                  && Thresholds.Normal.DiskIoRate == 30 << 20 && Thresholds.Normal.LimitWarn == TimeSpan.FromMinutes(5), "custom thresholds");
+            var styles = new Dictionary<string, string> { ["style.cpu"] = "silent", ["style.day"] = "bogus", ["repeat.cpu"] = "60", ["repeat.day"] = "-5" };
+            Check(AlertConfig.Style(styles, "cpu") == "silent" && AlertConfig.Style(styles, "day") == "banner" && AlertConfig.Style(styles, "leak") == "banner"
+                  && AlertConfig.Repeat(styles, "cpu") == 60 && AlertConfig.Repeat(styles, "day") == 0, "alert style and repeat");
+            Thresholds.Current = Thresholds.For("high");
+            Check(LimitRule.Stage(TimeSpan.FromMinutes(56), TimeSpan.FromMinutes(60)) == 1 && RestartRule.Uptime(7.1) != null
+                  && !WatchRule.DiskLow(15L << 30, 100L << 30), "rules follow the current thresholds");
+            Thresholds.Current = Thresholds.Normal;
 
             // Custom rules.
             var rw = new RuleWatch();

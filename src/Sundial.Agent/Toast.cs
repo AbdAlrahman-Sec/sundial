@@ -13,10 +13,11 @@ internal static unsafe partial class Toast
     static readonly Guid ManagerStatics = new("50ac103f-d235-4598-bbef-98fe4d1a3ad4"), // IToastNotificationManagerStatics
         NotificationFactory = new("04124b20-82c6-4229-b109-fd9ed4662b53"), // IToastNotificationFactory
         XmlDocumentIO = new("6cd0e74e-ee65-4489-9ebf-ca43e87ba637"),
-        XmlDocument = new("f7f3a506-1e87-42d6-bcfb-b8c809fa5494");
+        XmlDocument = new("f7f3a506-1e87-42d6-bcfb-b8c809fa5494"),
+        Notification2 = new("9dfb9fd1-143a-490e-90bf-b9fba7132de7"); // IToastNotification2
 
-    // False if Windows refused; the caller then falls back to a tray balloon.
-    public static bool Show(string title, string detail)
+    // quiet: straight to the notification center, no pop-up. False if Windows refused; the caller then falls back to a tray balloon.
+    public static bool Show(string title, string detail, bool quiet = false, bool sound = true)
     {
         var refs = new List<nint>();
         try
@@ -37,7 +38,7 @@ internal static unsafe partial class Toast
             try { Check(RoActivateInstance(cls, &inst)); } finally { WindowsDeleteString(cls); }
             Track(refs, inst);
             var io = Track(refs, Query(inst, XmlDocumentIO));
-            var xml = Str($"""<toast activationType="protocol" launch="sundial:"><visual><binding template="ToastGeneric"><text>{Esc(title)}</text><text>{Esc(detail)}</text></binding></visual></toast>""");
+            var xml = Str($"""<toast activationType="protocol" launch="sundial:"><visual><binding template="ToastGeneric"><text>{Esc(title)}</text><text>{Esc(detail)}</text></binding></visual>{(sound ? "" : "<audio silent=\"true\"/>")}</toast>""");
             try { Check(((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(io, 6))(io, xml)); } finally { WindowsDeleteString(xml); } // LoadXml
             var doc = Track(refs, Query(inst, XmlDocument));
 
@@ -45,6 +46,11 @@ internal static unsafe partial class Toast
             nint toast;
             Check(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(factory, 6))(factory, doc, &toast)); // CreateToastNotification
             Track(refs, toast);
+            if (quiet)
+            {
+                var t2 = Track(refs, Query(toast, Notification2));
+                Check(((delegate* unmanaged[Stdcall]<nint, byte, int>)Slot(t2, 10))(t2, 1)); // put_SuppressPopup
+            }
             Check(((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(_notifier, 6))(_notifier, toast)); // IToastNotifier.Show
             return true;
         }

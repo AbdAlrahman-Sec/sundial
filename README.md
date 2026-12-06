@@ -52,7 +52,8 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 - **Blocks, Focus, Goals, Projects:** apps blocked once their limit is reached, focus sessions that block chosen apps, daily goals per category or for focus, and time grouped by project from keywords.
 - **Apps:** every app Sundial has seen, searchable, with today, last 7 days and all time. Set a daily limit here even for an app you haven't opened today.
 - **Limits:** all your daily app limits in one place (**Add limit** picks an app and a time), plus **custom alerts**: screen time today over X, a break reminder every X of non-stop use, CPU above X% or memory above X% for 5 minutes. Each custom alert can be switched off or removed.
-- **Alerts:** every notification Sundial has sent, grouped by day and filterable by kind; **Manage** turns each kind on or off and sets the sensitivity.
+- **Alerts → History:** every notification Sundial has sent, grouped by day and filterable by kind.
+- **Alerts → Settings:** turn each alert on or off, change the numbers that set it off, how it shows (**Banner**, **Silent** in the notification center, or **Sundial only**) and how often it may repeat; plus one switch for sound.
 - **Settings:** open at sign-in, how long without input counts as away, theme, and where the data lives.
 
 ## Limits and alerts
@@ -64,4 +65,4 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 
 Alerts also appear in the dashboard's Alerts list. `Sundial.Agent.exe --test-notify` shows one test notification.
 
-Each kind can be turned off on the Alerts page, under **Manage**. **Sensitivity** (Less / Normal / More) moves the CPU, memory and screen-time thresholds; limits always fire at the exact time you set.
+Each kind can be turned off under **Alerts → Settings**. **Sensitivity** (Less / Normal / More) is a preset for every number there; change any number by hand and it becomes **Custom**. Limits always fire at the exact time you set.

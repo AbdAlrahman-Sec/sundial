@@ -48,6 +48,7 @@ internal static unsafe class Program
     static readonly Temps Temps = new();
     static readonly TempWatch _hot = new();
     static readonly LeakWatch Leaks = new();
+    static readonly Dictionary<string, DateTime> _lastShown = []; // repeat limits: when each alert was last let through
     static readonly DiskWatch DiskBusy = new();
     static Dictionary<string, int> _categoryLimits = new();
     static List<(long Id, string Kind, string Target, int Minutes)> _goals = [];
@@ -122,7 +123,8 @@ internal static unsafe class Program
         if (notifyTest)
         {
             var test = new Alert("test", "Sundial notifications work", "This is a test from Sundial.");
-            if (Toast.Show(test.Title, test.Detail)) return 0;
+            bool quiet = args.Contains("--quiet"); // the Silent style: notification center only, no sound
+            if (Toast.Show(test.Title, test.Detail, quiet, sound: !quiet)) return 0;
             bool shown = Notify(test, save: false); // 2: only the tray balloon fallback worked
             Thread.Sleep(6000);
             RemoveTrayIcon();
@@ -532,20 +534,31 @@ internal static unsafe class Program
     static bool Notify(Alert a, bool save = true, bool toast = true)
     {
         if (save && _settings.GetValueOrDefault("alert." + a.Kind) == "0") return false; // turned off in Settings
+        if (save && AlertConfig.Repeat(_settings, a.Kind) is > 0 and var every)
+        {
+            // The same thing again (numbers aside, so "3 days" and "4 days" match) within the user's repeat limit: skip it entirely.
+            // shortcut: kept in memory, so a restart of the agent allows one repeat early; persist it if that ever matters.
+            var key = a.Kind + ":" + string.Concat(a.Title.Where(c => !char.IsDigit(c)));
+            if (_lastShown.TryGetValue(key, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(every)) return false;
+            _lastShown[key] = DateTime.UtcNow;
+        }
         if (save)
             try { _store.AddAlert(a.Kind, a.Title, a.Detail); }
             catch (SqliteException e) { Log(e); }
-        if (!toast) return true;
+        var style = AlertConfig.Style(_settings, a.Kind);
+        if (!toast || style == "app") return true; // "Sundial only": just the history
+        bool sound = _settings.GetValueOrDefault("alert.sound") != "0";
 
         if (_bigIcon == 0)
         {
             nint icon; uint id;
             if (PrivateExtractIconsW(Environment.ProcessPath!, 0, 48, 48, &icon, &id, 1, 0) == 1) _bigIcon = icon;
         }
-        if (Toast.Show(a.Title, a.Detail)) return true;
+        if (Toast.Show(a.Title, a.Detail, quiet: style == "silent", sound)) return true;
+        if (style == "silent") return false; // a balloon can only pop up
         // Fallback: a tray balloon. It shows, but isn't kept in the notification center and is dropped during Do not disturb.
         var d = TrayData(NIF_INFO);
-        d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
+        d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME | (sound ? 0 : NIIF_NOSOUND);
         d.hBalloonIcon = _bigIcon;
         Copy(a.Title, d.szInfoTitle, 64); // d is a local, so its buffers are already fixed
         Copy(a.Detail, d.szInfo, 256);
@@ -659,7 +672,7 @@ internal static unsafe class Program
         if (keep != null && keep != _settings.GetValueOrDefault("history_days")) Prune(); // shortened in Settings: apply now
         if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
             _idleAfter = TimeSpan.FromMinutes(m);
-        _watch.Limits = Thresholds.For(_settings.GetValueOrDefault("sensitivity"));
+        _watch.Limits = Thresholds.Current = Thresholds.From(_settings);
         _rules = _store.LoadRules();
     }
 

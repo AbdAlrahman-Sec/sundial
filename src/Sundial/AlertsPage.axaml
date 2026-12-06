@@ -34,20 +34,12 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel>
           <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
-          <TextBlock Text="Alerts" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+          <TextBlock Text="Alert history" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
         </StackPanel>
-        <!-- What was sent, or which alerts are on -->
-        <Border Grid.Column="1" VerticalAlignment="Bottom" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
-          <StackPanel Orientation="Horizontal">
-            <Button x:Name="ViewHistory" Classes="pill on" Content="History" Click="OnView" />
-            <Button x:Name="ViewManage" Classes="pill" Content="Manage" Click="OnView" />
-          </StackPanel>
-        </Border>
+        <Button Grid.Column="1" Classes="link" VerticalAlignment="Bottom" Content="Alert settings" Click="OnSettings" />
       </Grid>
 
-      <local:AlertSettings x:Name="Manage" IsVisible="False" />
-
-      <StackPanel x:Name="HistoryView" Spacing="22">
+      <StackPanel Spacing="22">
       <!-- At a glance -->
       <Grid ColumnDefinitions="*,12,*,12,*" IsVisible="{Binding ShowFilters}">
         <Border Classes="group" Padding="18,14">

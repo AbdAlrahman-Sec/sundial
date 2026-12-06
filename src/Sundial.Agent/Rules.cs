@@ -6,14 +6,14 @@ public readonly record struct Alert(string Kind, string Title, string Detail);
 // Daily app limits: which notification is due. Pure, so it is easy to test.
 public static class LimitRule
 {
-    public static readonly TimeSpan WarnBefore = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan RepeatEvery = TimeSpan.FromMinutes(30);
 
-    // 0 = nothing, 1 = 5 minutes left, 2 = limit reached, 3+ = still going (every 30 min over).
+    // 0 = nothing, 1 = a few minutes left (Thresholds.LimitWarn), 2 = limit reached, 3+ = still going (every 30 min over).
     public static int Stage(TimeSpan used, TimeSpan limit)
     {
         if (used >= limit) return 2 + (int)((used - limit) / RepeatEvery);
-        if (limit >= TimeSpan.FromMinutes(15) && limit - used <= WarnBefore) return 1;
+        var warn = Thresholds.Current.LimitWarn;
+        if (limit >= warn * 3 && limit - used <= warn) return 1; // no warning on a limit barely longer than it
         return 0;
     }
 
@@ -82,15 +82,24 @@ public sealed class BlockGrace
     public void Clear() => _until.Clear();
 }
 
-// How easily the CPU, memory and screen-time alerts fire. Set in Settings ("sensitivity": low / normal / high).
-public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFactor, long MemFloor, TimeSpan DayExtra, double DayShare, double MemLow)
+// When each alert fires: the numbers from the Alerts settings page (AlertConfig), as the rules use them.
+public sealed record Thresholds(double CpuBusy, TimeSpan CpuWindow, double MemFactor, long MemFloor, TimeSpan DayExtra, double DayShare, double MemLow,
+    double DiskIoRate, TimeSpan DiskIoWindow, long LeakGrowth, double CpuTemp, double GpuTemp, double DriveTemp,
+    double DiskFreeShare, long DiskFreeFloor, int RestartDays, TimeSpan LimitWarn)
 {
-    //                                       CPU share  for                     × usual  and at least    today ≥ avg + max(extra, share × avg)  RAM in use
-    public static readonly Thresholds Low    = new(0.35, TimeSpan.FromMinutes(20), 4, 2L << 30,   TimeSpan.FromHours(2),    1.0,               0.95);
-    public static readonly Thresholds Normal = new(0.20, TimeSpan.FromMinutes(10), 3, 1L << 30,   TimeSpan.FromHours(1),    0.5,               0.90);
-    public static readonly Thresholds High   = new(0.10, TimeSpan.FromMinutes(5),  2, 512L << 20, TimeSpan.FromMinutes(30), 0.25,              0.85);
+    public static Thresholds From(IReadOnlyDictionary<string, string> s)
+    {
+        double V(string key) => AlertConfig.Value(s, key);
+        TimeSpan Min(string key) => TimeSpan.FromMinutes(V(key));
+        long Mb(string key) => (long)(V(key) * (1 << 20));
+        return new(V("cpu.percent") / 100, Min("cpu.minutes"), V("memory.times"), Mb("memory.mb"), Min("day.minutes"), V("day.percent") / 100,
+            V("memory.full") / 100, V("diskio.mbps") * (1 << 20), Min("diskio.minutes"), Mb("leak.mb"),
+            V("temp.cpu"), V("temp.gpu"), V("temp.drive"), V("disk.percent") / 100, Mb("disk.gb") << 10, (int)V("restart.days"), Min("limit.warn"));
+    }
 
-    public static Thresholds For(string? level) => level switch { "low" => Low, "high" => High, _ => Normal };
+    public static Thresholds For(string? level) => From(new Dictionary<string, string> { ["sensitivity"] = level ?? "normal" });
+    public static readonly Thresholds Low = For("low"), Normal = For("normal"), High = For("high");
+    public static Thresholds Current { get; set; } = Normal; // set from settings by the agent, read by the rules below
 }
 
 // Watches per-program CPU and memory (summed over all processes with the same name) for things worth a heads-up:
@@ -175,13 +184,16 @@ public sealed class ResourceWatch
     }
 }
 
-// A part running hot for 5 minutes: CPU 90°, GPU 85°, drive 70° and up. Then quiet for 2 hours for that sensor.
+// A part running hot for 5 minutes (CPU 90°, GPU 85°, drive 70° by default). Then quiet for 2 hours for that sensor.
 public sealed class TempWatch
 {
     static readonly TimeSpan Sustain = TimeSpan.FromMinutes(5), Quiet = TimeSpan.FromHours(2);
     readonly Dictionary<string, DateTime> _hotSince = new(), _alerted = new();
 
-    public static double? Limit(string kind) => kind switch { "cpu" => 90, "gpu" => 85, "drive" => 70, _ => null };
+    public static double? Limit(string kind) => kind switch
+    {
+        "cpu" => Thresholds.Current.CpuTemp, "gpu" => Thresholds.Current.GpuTemp, "drive" => Thresholds.Current.DriveTemp, _ => null,
+    };
 
     public List<Alert> Sample(IEnumerable<(string Kind, string Sensor, double Celsius)> temps, DateTime now)
     {
@@ -194,7 +206,7 @@ public sealed class TempWatch
             _alerted[sensor] = now;
             var part = kind switch { "cpu" => "CPU", "gpu" => "GPU", _ => "A drive" };
             alerts.Add(new("temp", $"{part} is running hot",
-                $"{sensor} has been at {c:0}°C for 5 minutes. Check the fans and airflow, or close what's working it hardest."));
+                $"{sensor} has been at {c:0}°C for {Sustain.TotalMinutes:0} minutes. Check the fans and airflow, or close what's working it hardest."));
         }
         return alerts;
     }
@@ -390,8 +402,9 @@ public static class ProjectRule
 // Disk space, new startup programs, camera and microphone: the wording, and the few decisions that aren't just reads.
 public static class WatchRule
 {
-    // Low: under 10% free, but never nagging a big drive that still has 20 GB.
-    public static bool DiskLow(long free, long total) => total > 0 && free < Math.Min(total / 10, 20L << 30);
+    // Low: under 10% free, but never nagging a big drive that still has 20 GB (both adjustable).
+    public static bool DiskLow(long free, long total) =>
+        total > 0 && free < Math.Min(total * Thresholds.Current.DiskFreeShare, Thresholds.Current.DiskFreeFloor);
 
     public static Alert Disk(string drive, long free, long total) =>
         new("disk", $"{drive.TrimEnd('\\')} is almost full", $"{Gb(free)} free of {Gb(total)}. Windows slows down as a drive fills up.");
@@ -473,14 +486,14 @@ public sealed class LeakWatch
         return alerts;
     }
 
-    // The lowest point of each half hour keeps rising, ending at least 1.5x and 512 MB above where it started.
+    // The lowest point of each half hour keeps rising, ending at least 1.5x and 512 MB (adjustable) above where it started.
     public static (long? From, long? To) Leaking(IReadOnlyList<(long Mem, int Count)> s)
     {
         if (s.Count < Samples || s[^1].Count > s[0].Count) return (null, null);
         int q = s.Count / 4;
         var floors = Enumerable.Range(0, 4).Select(i => s.Skip(i * q).Take(q).Min(x => x.Mem)).ToList();
         for (int i = 1; i < 4; i++) if (floors[i] <= floors[i - 1]) return (null, null);
-        return floors[3] - floors[0] >= 512L << 20 && floors[3] >= floors[0] * 1.5 ? (floors[0], floors[3]) : (null, null);
+        return floors[3] - floors[0] >= Thresholds.Current.LeakGrowth && floors[3] >= floors[0] * 1.5 ? (floors[0], floors[3]) : (null, null);
     }
 
     static string Gb(long b) => b >= 1L << 30 ? $"{b / (double)(1L << 30):0.0} GB" : $"{b >> 20} MB";
@@ -492,10 +505,8 @@ public sealed class LeakWatch
 // Restart reminders: a long time since the last restart, or Windows Update waiting on one.
 public static class RestartRule
 {
-    public const int UptimeDays = 14;
-
-    // At 14 days, then every 3 days, so it reminds without nagging.
-    public static Alert? Uptime(double days) => days >= UptimeDays && ((int)days - UptimeDays) % 3 == 0
+    // At 14 days (adjustable), then every 3 days, so it reminds without nagging.
+    public static Alert? Uptime(double days) => Thresholds.Current.RestartDays is var start && days >= start && ((int)days - start) % 3 == 0
         ? new("restart", $"Your PC hasn't restarted in {(int)days} days", "A restart clears out memory and finishes pending updates, and Windows runs smoother after one.")
         : null;
 
@@ -508,8 +519,8 @@ public static class RestartRule
 // A background program reading and writing heavily for 10 minutes: an updater, indexer, backup, or something stuck.
 public sealed class DiskWatch
 {
-    public const double Busy = 30 * 1024 * 1024; // bytes a second, on average
-    static readonly TimeSpan Sustain = TimeSpan.FromMinutes(10);
+    static double Busy => Thresholds.Current.DiskIoRate; // bytes a second, on average
+    static TimeSpan Sustain => Thresholds.Current.DiskIoWindow;
     // Windows' own I/O (paging, caching) and Sundial: nothing the user can close.
     static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase) { "System", "Registry", "Memory Compression", "Secure System", "Sundial.Agent.exe" };
     readonly Dictionary<string, (DateTime Since, double Sum, int N)> _busy = new(StringComparer.OrdinalIgnoreCase);
@@ -530,5 +541,5 @@ public sealed class DiskWatch
     }
 
     public static Alert Message(string name, double rate) => new("diskio", $"{name} is reading and writing a lot",
-        $"About {rate / (1 << 20):0} MB a second for 10 minutes, in the background. It can slow everything else down. If you don't know why, see what it's doing or close it.");
+        $"About {rate / (1 << 20):0} MB a second for {Sustain.TotalMinutes:0} minutes, in the background. It can slow everything else down. If you don't know why, see what it's doing or close it.");
 }
