@@ -205,6 +205,21 @@ internal static class SelfTest
                   && RestartRule.Update(null, mon) == null && RestartRule.Update(mon, mon.AddHours(23)) == null
                   && RestartRule.Update(mon, mon.AddDays(1))?.Detail.Contains("since Monday") == true, "restart needed");
 
+            var dw = new DiskWatch();
+            var dt0 = new DateTime(2026, 12, 6, 12, 0, 0);
+            var ioHeavy = new Dictionary<string, double> { ["Backup.exe"] = 40 << 20, ["Game.exe"] = 80 << 20, ["System"] = 90 << 20, ["Notes.exe"] = 1 << 20 };
+            var hits = Enumerable.Range(0, 21).SelectMany(i => dw.Sample(ioHeavy, dt0.AddSeconds(30 * i), "Game.exe")).ToList();
+            var dip = new DiskWatch();
+            var dipped = Enumerable.Range(0, 21).SelectMany(i => dip.Sample(new Dictionary<string, double> { ["Backup.exe"] = i == 10 ? 1 << 20 : 40 << 20 }, dt0.AddSeconds(30 * i), null)).ToList();
+            Check(hits.Count == 1 && hits[0].Title == "Backup.exe is reading and writing a lot" && hits[0].Detail.StartsWith("About 40 MB a second")
+                  && dipped.Count == 0, "disk activity");
+            // The I/O offsets read from the process list match what Windows reports for this process.
+            var sampler = new ProcessSampler();
+            File.WriteAllBytes(Path.Combine(tmp, "io.bin"), new byte[1 << 20]);
+            sampler.Sample(DateTime.UtcNow);
+            long listed = sampler.IoTotals.GetValueOrDefault(Environment.ProcessId, -1), direct = ProcessSampler.IoOf(System.Diagnostics.Process.GetCurrentProcess().Handle);
+            Check(listed >= 1 << 20 && direct >= listed && direct - listed < 64 << 20, $"process I/O totals ({listed} vs {direct})");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

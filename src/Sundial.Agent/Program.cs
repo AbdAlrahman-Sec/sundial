@@ -48,6 +48,7 @@ internal static unsafe class Program
     static readonly Temps Temps = new();
     static readonly TempWatch _hot = new();
     static readonly LeakWatch Leaks = new();
+    static readonly DiskWatch DiskBusy = new();
     static Dictionary<string, int> _categoryLimits = new();
     static List<(long Id, string Kind, string Target, int Minutes)> _goals = [];
     static readonly Dictionary<string, int> LimitStage = new(StringComparer.OrdinalIgnoreCase);
@@ -266,6 +267,7 @@ internal static unsafe class Program
             foreach (var a in _hot.Sample(temps, now)) Notify(a);
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
                 Notify(a);
+            foreach (var a in DiskBusy.Sample(Sampler.IoRate, now, Path.GetFileName(Tracker.CurrentApp))) Once("diskio:" + a.Title, a);
             if (_rules.Count > 0) CheckRules(now, programs);
             CheckCategoryLimits();
             CheckGoals();

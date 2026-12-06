@@ -15,6 +15,7 @@ public partial class AlertSettings : UserControl
         IconLimit.Data = Ui.KindIcon("limit");
         IconDay.Data = Ui.KindIcon("day");
         IconCpu.Data = Ui.KindIcon("cpu");
+        IconDiskIo.Data = Ui.KindIcon("diskio");
         IconMemory.Data = Ui.KindIcon("memory");
         IconTemp.Data = Ui.KindIcon("temp");
         IconLeak.Data = Ui.KindIcon("leak");

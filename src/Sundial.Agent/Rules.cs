@@ -504,3 +504,31 @@ public static class RestartRule
         ? new("restart", "Windows Update is waiting for a restart", $"Updates have been ready since {since:dddd}. Restart when it suits you to finish installing them.")
         : null;
 }
+
+// A background program reading and writing heavily for 10 minutes: an updater, indexer, backup, or something stuck.
+public sealed class DiskWatch
+{
+    public const double Busy = 30 * 1024 * 1024; // bytes a second, on average
+    static readonly TimeSpan Sustain = TimeSpan.FromMinutes(10);
+    // Windows' own I/O (paging, caching) and Sundial: nothing the user can close.
+    static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase) { "System", "Registry", "Memory Compression", "Secure System", "Sundial.Agent.exe" };
+    readonly Dictionary<string, (DateTime Since, double Sum, int N)> _busy = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<Alert> Sample(IReadOnlyDictionary<string, double> rates, DateTime now, string? foreground)
+    {
+        var alerts = new List<Alert>();
+        foreach (var gone in _busy.Keys.Where(k => !rates.ContainsKey(k)).ToList()) _busy.Remove(gone);
+        foreach (var (name, rate) in rates)
+        {
+            // In front, or dropped well below: a pause in a busy stretch ends it.
+            if (Skip.Contains(name) || string.Equals(name, foreground, StringComparison.OrdinalIgnoreCase) || rate < Busy / 2) { _busy.Remove(name); continue; }
+            var b = _busy.TryGetValue(name, out var x) ? x : (now, 0, 0);
+            _busy[name] = b = (b.Since, b.Sum + rate, b.N + 1);
+            if (now - b.Since >= Sustain && b.Sum / b.N >= Busy) alerts.Add(Message(name, b.Sum / b.N));
+        }
+        return alerts;
+    }
+
+    public static Alert Message(string name, double rate) => new("diskio", $"{name} is reading and writing a lot",
+        $"About {rate / (1 << 20):0} MB a second for 10 minutes, in the background. It can slow everything else down. If you don't know why, see what it's doing or close it.");
+}
