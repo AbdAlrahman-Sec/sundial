@@ -173,6 +173,15 @@ internal static class SelfTest
                   && ProjectRule.Match(projects, "Week 3", "zen", "Canvas") == 2 && ProjectRule.Match(projects, "", "Discord", null) == null
                   && ProjectRule.Keywords(" a,, b ").SequenceEqual(["a", "b"]), "projects from keywords");
 
+            Check(WatchRule.DiskLow(5L << 30, 100L << 30) && !WatchRule.DiskLow(15L << 30, 100L << 30) && !WatchRule.DiskLow(50L << 30, 1000L << 30)
+                  && WatchRule.DiskLow(19L << 30, 1000L << 30) && WatchRule.Disk(@"C:\", 5L << 30, 100L << 30).Title == "C: is almost full"
+                  && WatchRule.Disk(@"C:\", 5L << 30, 100L << 30).Detail.StartsWith("5.0 GB free of 100 GB"), "disk space");
+            Check(WatchRule.NewStartup(["HKCU Run\\Discord"], ["HKCU Run\\discord", "HKLM Run\\Evil", "HKCU Run\\Sundial"]).SequenceEqual(["HKLM Run\\Evil"])
+                  && WatchRule.ProgramOf("\"C:\\A b\\x.exe\" --min") == @"C:\A b\x.exe" && WatchRule.ProgramOf(@"C:\x\y.EXE /s") == @"C:\x\y.EXE"
+                  && WatchRule.Startup("Startup folder\\Notes.lnk", @"C:\n.lnk").Title == "Notes now starts with Windows", "startup programs");
+            Check(WatchRule.AppName("C:#Program Files#Discord#Discord.exe") == "Discord" && WatchRule.AppName("Microsoft.WindowsCamera_8wekyb3d8bbwe") == "WindowsCamera"
+                  && WatchRule.Device("webcam", "Zoom").Title == "Zoom is using your camera", "camera and microphone");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3

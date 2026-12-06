@@ -267,10 +267,49 @@ internal static unsafe class Program
             if (_rules.Count > 0) CheckRules(now, programs);
             CheckCategoryLimits();
             CheckGoals();
+            CheckWatch(programs);
             if (!Tracker.Paused && !_locked)
                 try { _store.SaveOpen(OpenApps(programs.Select(p => p.Name)), now, TimeSpan.FromSeconds(75)); }
                 catch (SqliteException e) { Log(e); }
         }
+    }
+
+    // Camera and microphone every 30 s, startup programs every minute, disk space every 10 minutes.
+    static void CheckWatch(List<(string Name, double Cpu, long Mem)> programs)
+    {
+        try
+        {
+            foreach (var (device, app) in Watch.DevicesInUse(programs.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)))
+                Once($"{device}:{app}", WatchRule.Device(device, app));
+            if (_ticks % 120 == 0)
+                foreach (var (drive, free, total) in Watch.Drives())
+                    if (WatchRule.DiskLow(free, total)) Once("disk:" + drive, WatchRule.Disk(drive, free, total));
+            if (_ticks % 12 == 0) CheckStartup();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log(e); }
+    }
+
+    // Once a day per key: the day's stages are kept, so a restart doesn't repeat it.
+    static void Once(string key, Alert a)
+    {
+        if (LimitStage.GetValueOrDefault(key) > 0) return;
+        LimitStage[key] = 1;
+        SaveStages();
+        Notify(a);
+    }
+
+    // Startup entries are remembered across restarts, so one added while Sundial was off is still caught. The first look only learns.
+    static void CheckStartup()
+    {
+        var now = Watch.StartupEntries();
+        var saved = _settings.GetValueOrDefault("startup_known");
+        if (saved != null)
+            foreach (var key in WatchRule.NewStartup(saved.Split('\n'), now.Keys)) Notify(WatchRule.Startup(key, now[key]));
+        var text = string.Join('\n', now.Keys.Order(StringComparer.OrdinalIgnoreCase));
+        if (text == saved) return;
+        _settings["startup_known"] = text;
+        try { _store.SaveSetting("startup_known", text); }
+        catch (SqliteException e) { Log(e); }
     }
 
     static void CheckRules(DateTime now, List<(string Name, double Cpu, long Mem)> programs)

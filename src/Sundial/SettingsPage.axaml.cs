@@ -25,6 +25,9 @@ public partial class SettingsPage : UserControl
         IconMemory.Data = Ui.KindIcon("memory");
         IconTemp.Data = Ui.KindIcon("temp");
         IconReview.Data = Ui.KindIcon("review");
+        IconDisk.Data = Ui.KindIcon("disk");
+        IconStartup.Data = Ui.KindIcon("startup");
+        IconPrivacy.Data = Ui.KindIcon("privacy");
         DataPath.Text = Data.Dir;
         Version.Text = $"Sundial {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
     }

@@ -386,3 +386,47 @@ public static class ProjectRule
         return null;
     }
 }
+
+// Disk space, new startup programs, camera and microphone: the wording, and the few decisions that aren't just reads.
+public static class WatchRule
+{
+    // Low: under 10% free, but never nagging a big drive that still has 20 GB.
+    public static bool DiskLow(long free, long total) => total > 0 && free < Math.Min(total / 10, 20L << 30);
+
+    public static Alert Disk(string drive, long free, long total) =>
+        new("disk", $"{drive.TrimEnd('\\')} is almost full", $"{Gb(free)} free of {Gb(total)}. Windows slows down as a drive fills up.");
+
+    static string Gb(long b) => b < 10L << 30 ? $"{b / (double)(1L << 30):0.0} GB" : $"{b / (double)(1L << 30):0} GB";
+
+    // Startup entries not seen before. Sundial's own entry is the user's switch in Settings, not news.
+    public static List<string> NewStartup(IEnumerable<string> known, IEnumerable<string> now) =>
+        now.Except(known, StringComparer.OrdinalIgnoreCase).Where(k => !k.Equals("HKCU Run\\Sundial", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    public static Alert Startup(string key, string command)
+    {
+        var name = key[(key.LastIndexOf('\\') + 1)..];
+        if (name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return new("startup", $"{name} now starts with Windows",
+            $"{ProgramOf(command)}. If you didn't add it, turn it off in Task Manager, Startup apps.");
+    }
+
+    // The program a startup command runs, without its arguments.
+    public static string ProgramOf(string command)
+    {
+        var c = command.Trim();
+        if (c.StartsWith('"') && c.IndexOf('"', 1) is > 0 and var q) return c[1..q];
+        var exe = c.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        return exe > 0 ? c[..(exe + 4)] : c;
+    }
+
+    // "C:#Program Files#Discord#Discord.exe" -> "Discord"; "Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera".
+    public static string AppName(string consentKey)
+    {
+        if (consentKey.Contains('#')) return Path.GetFileNameWithoutExtension(consentKey.Replace('#', '\\'));
+        var family = consentKey.Split('_')[0];
+        return family[(family.LastIndexOf('.') + 1)..];
+    }
+
+    public static Alert Device(string device, string app) =>
+        new("privacy", $"{app} is using your {(device == "webcam" ? "camera" : "microphone")}", "Sundial tells you once a day for each app.");
+}
