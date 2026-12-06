@@ -8,7 +8,7 @@ internal static unsafe partial class Native
     public const uint WM_DESTROY = 0x0002, WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016,
         WM_COMMAND = 0x0111, WM_TIMER = 0x0113, WM_POWERBROADCAST = 0x0218, WM_WTSSESSION_CHANGE = 0x02B1,
         WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, WM_CONTEXTMENU = 0x007B, WM_APP = 0x8000;
-    public const int WTS_SESSION_LOCK = 7, WTS_SESSION_UNLOCK = 8;
+    public const int WTS_SESSION_LOCK = 7, WTS_SESSION_UNLOCK = 8, WTS_REMOTE_CONNECT = 3;
     public const int PBT_APMSUSPEND = 4, PBT_APMRESUMEAUTOMATIC = 0x12;
     public const uint EVENT_SYSTEM_FOREGROUND = 3, WINEVENT_OUTOFCONTEXT = 0;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -141,6 +141,9 @@ internal static unsafe partial class Native
 
     [LibraryImport("shell32.dll")] public static partial int Shell_NotifyIconW(uint msg, NOTIFYICONDATAW* data);
     [LibraryImport("wtsapi32.dll")] public static partial int WTSRegisterSessionNotification(nint hwnd, uint flags);
+    // Windows Security's own verdict on a provider: 0 good, 1 not monitored, 2 poor (off or out of date), 3 snoozed.
+    [LibraryImport("wscapi.dll")] public static partial int WscGetSecurityProviderHealth(int providers, out int health);
+    public const int WSC_FIREWALL = 1, WSC_ANTIVIRUS = 4;
 
     [LibraryImport("gdi32.dll")] public static partial int GetObjectW(nint obj, int size, void* buf);
     [LibraryImport("gdi32.dll")] public static partial int GetDIBits(nint dc, nint bmp, uint start, uint lines, void* bits, BITMAPINFO* info, uint usage);

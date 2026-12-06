@@ -52,6 +52,20 @@ static class Watch
         return list;
     }
 
+    // Whether others can connect with Remote Desktop: the same switch as Settings, System, Remote Desktop.
+    public static bool RemoteDesktopOn()
+    {
+        using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server");
+        return k?.GetValue("fDenyTSConnections") is int deny && deny == 0;
+    }
+
+    // Antivirus and firewall health as Windows Security sees it, so another antivirus in place of Defender counts too.
+    public static IEnumerable<(string Provider, int Health)> Protection()
+    {
+        foreach (var (name, flag) in new[] { ("antivirus", Native.WSC_ANTIVIRUS), ("firewall", Native.WSC_FIREWALL) })
+            if (Native.WscGetSecurityProviderHealth(flag, out var health) == 0) yield return (name, health);
+    }
+
     public static IEnumerable<(string Drive, long Free, long Total)> Drives()
     {
         foreach (var d in DriveInfo.GetDrives())

@@ -179,6 +179,7 @@ internal static unsafe class Program
                 case WM_WTSSESSION_CHANGE:
                     if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); }
                     if (wParam == WTS_SESSION_UNLOCK) { _locked = false; Back(now); }
+                    if (wParam == WTS_REMOTE_CONNECT) Notify(WatchRule.RemoteConnected(DateTime.Now));
                     return 0;
                 case WM_POWERBROADCAST:
                     if (wParam == PBT_APMSUSPEND) { Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); Flush(); }
@@ -284,7 +285,10 @@ internal static unsafe class Program
             if (_ticks % 120 == 0)
                 foreach (var (drive, free, total) in Watch.Drives())
                     if (WatchRule.DiskLow(free, total)) Once("disk:" + drive, WatchRule.Disk(drive, free, total));
-            if (_ticks % 12 == 0) CheckStartup();
+            if (_ticks % 12 == 0) { CheckStartup(); CheckRemote(); }
+            if (_ticks % 120 == 0)
+                foreach (var (provider, health) in Watch.Protection())
+                    if (WatchRule.Protection(provider, health) is { } a) Once("protection:" + provider, a);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log(e); }
     }
@@ -309,6 +313,18 @@ internal static unsafe class Program
         if (text == saved) return;
         _settings["startup_known"] = text;
         try { _store.SaveSetting("startup_known", text); }
+        catch (SqliteException e) { Log(e); }
+    }
+
+    static void CheckRemote()
+    {
+        bool on = Watch.RemoteDesktopOn();
+        var last = _settings.GetValueOrDefault("remote_desktop");
+        if (WatchRule.RemoteTurnedOn(last, on)) Notify(WatchRule.RemoteOn());
+        var now = on ? "1" : "0";
+        if (now == last) return;
+        _settings["remote_desktop"] = now;
+        try { _store.SaveSetting("remote_desktop", now); }
         catch (SqliteException e) { Log(e); }
     }
 

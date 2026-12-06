@@ -427,6 +427,22 @@ public static class WatchRule
         return family[(family.LastIndexOf('.') + 1)..];
     }
 
+    // Remote Desktop: news when it is on now and wasn't at the last look; on at the very first look is worth saying too.
+    public static bool RemoteTurnedOn(string? lastSeen, bool on) => on && lastSeen != "1";
+
+    public static Alert RemoteOn() => new("remote", "Remote Desktop is turned on",
+        "Others can connect to this PC with Remote Desktop. If you didn't turn it on, turn it off in Settings, System, Remote Desktop.");
+
+    public static Alert RemoteConnected(DateTime at) => new("remote", "Someone connected to this PC remotely",
+        $"A Remote Desktop connection to your session started at {at:HH:mm}. If it wasn't you, sign out and change your password.");
+
+    // Poor or snoozed is what Windows Security shows in red or yellow; not monitored means no provider reports, so stay quiet.
+    public static Alert? Protection(string provider, int health) => health is 2 or 3
+        ? new("protection", provider == "firewall" ? "The firewall is off" : "Virus protection is off or out of date",
+            provider == "firewall" ? "Windows Security says your firewall is off. Turn it back on in Windows Security, Firewall."
+                : "Windows Security says your antivirus is off or out of date. Open Windows Security, Virus protection, to fix it.")
+        : null;
+
     public static Alert Device(string device, string app) =>
         new("privacy", $"{app} is using your {(device == "webcam" ? "camera" : "microphone")}", "Sundial tells you once a day for each app.");
 }

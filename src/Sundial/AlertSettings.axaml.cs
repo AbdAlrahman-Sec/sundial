@@ -21,6 +21,8 @@ public partial class AlertSettings : UserControl
         IconDisk.Data = Ui.KindIcon("disk");
         IconStartup.Data = Ui.KindIcon("startup");
         IconPrivacy.Data = Ui.KindIcon("privacy");
+        IconRemote.Data = Ui.KindIcon("remote");
+        IconProtection.Data = Ui.KindIcon("protection");
     }
 
     public void Load()

@@ -182,6 +182,11 @@ internal static class SelfTest
             Check(WatchRule.AppName("C:#Program Files#Discord#Discord.exe") == "Discord" && WatchRule.AppName("Microsoft.WindowsCamera_8wekyb3d8bbwe") == "WindowsCamera"
                   && WatchRule.Device("webcam", "Zoom").Title == "Zoom is using your camera", "camera and microphone");
 
+            Check(!WatchRule.RemoteTurnedOn(null, false) && WatchRule.RemoteTurnedOn(null, true) && WatchRule.RemoteTurnedOn("0", true)
+                  && !WatchRule.RemoteTurnedOn("1", true) && WatchRule.RemoteConnected(new DateTime(2026, 1, 1, 9, 5, 0)).Detail.Contains("09:05"), "remote access");
+            Check(WatchRule.Protection("antivirus", 0) == null && WatchRule.Protection("firewall", 1) == null
+                  && WatchRule.Protection("firewall", 2)?.Title == "The firewall is off" && WatchRule.Protection("antivirus", 3)?.Kind == "protection", "protection off");
+
             var d5 = new DateTime(2026, 12, 5);
             var kept = LimitRule.SaveStages(d5, new Dictionary<string, int> { [@"C:\x\Claude.exe"] = 2, ["category:Games"] = 3 });
             Check(LimitRule.LoadStages(kept, d5) is { Count: 2 } ks && ks[@"c:\x\claude.exe"] == 2 && ks["category:Games"] == 3
