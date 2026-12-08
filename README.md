@@ -1,6 +1,6 @@
 # Sundial
 
-A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, and alerts when something on your PC needs a look. Everything stays on your machine.
+A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, a stats overlay for games, and alerts when something on your PC needs a look. Everything stays on your machine.
 
 ## Install
 
@@ -46,7 +46,18 @@ Left-click the tray icon to open the dashboard, right-click for the popup (today
 - **History:** every alert Sundial has sent, grouped by day and filterable by kind. Click one to jump to its setting.
 - **Settings:** turn each alert on or off, change the numbers that set it off, how it shows and how often it may repeat (see below).
 
-**Settings** (bottom of the sidebar): open at sign-in, how long without input counts as away, theme, and where the data lives.
+**Settings** (bottom of the sidebar): open at sign-in, how long without input counts as away, the stats overlay, theme, and where the data lives.
+
+## Stats overlay
+
+A small strip on top of everything with **CPU**, **GPU**, **VRAM** and **RAM** use, plus CPU and GPU temperatures when they can be read. Clicks pass through it, so it never gets in the way.
+
+- **When:** in **Settings → Stats overlay**: **In games** (the default: only while an app in the Games category is in front), **Always**, or **Off**. Steam, Epic and Riot games are recognized on their own; move any other game to **Games** on the Apps page.
+- **Any time:** **Ctrl+Alt+O** shows or hides it, in a game or not.
+- **Where:** a corner of the main screen, top right by default.
+- **Cost:** about 0.03% CPU and 3 MB while it shows; nothing while it's hidden.
+
+It works over games in borderless or windowed mode. Games in exclusive fullscreen hide every overlay, Game Bar's included. CPU temperature needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running; GPU temperature works without it.
 
 ## Alerts
 
@@ -85,7 +96,7 @@ Two programs, so the part that is always running stays tiny:
 
 | Program | What it does | Runs |
 |---|---|---|
-| `Sundial.Agent` | Tray icon. Tracks the app in front (event-driven, no polling), skips idle/locked/sleep time, saves to SQLite once a minute, extracts each app's icon, enforces limits, blocks and focus, and watches the PC for the alerts above. Raw Win32, no UI framework. | Always, about 20 MB private memory and well under 0.1% CPU |
+| `Sundial.Agent` | Tray icon. Tracks the app in front (event-driven, no polling), skips idle/locked/sleep time, saves to SQLite once a minute, extracts each app's icon, enforces limits, blocks and focus, watches the PC for the alerts above, and draws the stats overlay. Raw Win32, no UI framework. | Always, about 20 MB private memory and well under 0.1% CPU |
 | `Sundial` | The dashboard (Avalonia). Reads the same database. | Only while its window is open |
 
 Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). Only program paths, names and icons are stored, never window titles.
