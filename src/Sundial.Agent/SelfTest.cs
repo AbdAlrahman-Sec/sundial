@@ -349,6 +349,20 @@ internal static class SelfTest
                   && !WatchRule.DiskLow(15L << 30, 100L << 30), "rules follow the current thresholds");
             Thresholds.Current = Thresholds.Normal;
 
+            var parts = Overlay.Parts(0.123, 0.99, (6.1, 8.0), 0.54, 71.4, null);
+            Check(string.Join(" ", parts.Select(p => p.Item1 + " " + p.Item2)) == "CPU 12%  71° GPU 99% VRAM 76% RAM 54%"
+                  && string.Join(" ", Overlay.Parts(0, null, (1.25, null), 0.5, null, null).Select(p => p.Item1 + " " + p.Item2)) == "CPU 0% VRAM 1.3 GB RAM 50%",
+                  "overlay text");
+            using (var vs = new SystemStats()) Check(vs.Vram() is null or { Used: >= 0 }, "vram reads or is absent");
+            Check(CategoryRules.ForApp(@"C:\Games\steamapps\common\X\x.exe", "x", new Dictionary<string, string>()) == "Games", "overlay knows a game");
+            using (var ot = new Temps(watchCpu: false))
+            {
+                Overlay.Show(true, ot);
+                bool shown = Overlay.Visible;
+                Overlay.Show(false, ot);
+                Check(shown && !Overlay.Visible, "overlay shows and hides");
+            }
+
             // Custom rules.
             var rw = new RuleWatch();
             Rule[] rules = [new(1, "screen", 240), new(2, "break", 60), new(3, "cpu", 80), new(4, "ram", 90)];

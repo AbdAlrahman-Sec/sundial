@@ -34,7 +34,29 @@ public partial class SettingsPage : UserControl
         foreach (var c in Themes.Children) c.Classes.Set("on", (c as Button)?.Tag as string == App.Theme);
         var keep = s.GetValueOrDefault("history_days", "90");
         foreach (var c in History.Children) c.Classes.Set("on", (c as Button)?.Tag as string == keep);
+        ShowOverlay(s.GetValueOrDefault("overlay", "games"), s.GetValueOrDefault("overlay.corner", "topright"));
         _loading = false;
+    }
+
+    void ShowOverlay(string mode, string corner)
+    {
+        foreach (var c in OverlayMode.Children) c.Classes.Set("on", (c as Button)?.Tag as string == mode);
+        foreach (var c in OverlayCorner.Children) c.Classes.Set("on", (c as Button)?.Tag as string == corner);
+        OverlayCornerRow.IsVisible = mode != "off";
+    }
+
+    void OnOverlay(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode } || !Save("overlay", mode)) return;
+        Agent.Reload(); // show or hide it now
+        ShowOverlay(mode, Data.Settings().GetValueOrDefault("overlay.corner", "topright"));
+    }
+
+    void OnOverlayCorner(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string corner } || !Save("overlay.corner", corner)) return;
+        Agent.Reload();
+        foreach (var c in OverlayCorner.Children) c.Classes.Set("on", c == sender);
     }
 
     void OnStartup(object? sender, RoutedEventArgs e)

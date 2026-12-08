@@ -6,7 +6,8 @@ namespace Sundial;
 public sealed unsafe partial class SystemStats : IDisposable
 {
     long _idle, _kernel, _user;
-    nint _gpuQuery, _gpuCounter;
+    nint _gpuQuery, _gpuCounter, _vramQuery, _vramCounter;
+    double? _vramTotal;
 
     public SystemStats()
     {
@@ -60,6 +61,44 @@ public sealed unsafe partial class SystemStats : IDisposable
         }
     }
 
+    // Graphics memory in use (GB) on the busiest card, and its size when the driver reports it. Opened on first use (the overlay).
+    public (double Used, double? Total)? Vram()
+    {
+        if (_vramQuery == 0)
+        {
+            if (PdhOpenQueryW(0, 0, out _vramQuery) != 0 || PdhAddEnglishCounterW(_vramQuery, @"\GPU Adapter Memory(*)\Dedicated Usage", 0, out _vramCounter) != 0)
+                _vramQuery = -1;
+            _vramTotal = VramTotal();
+        }
+        if (_vramQuery == -1 || PdhCollectQueryData(_vramQuery) != 0) return null;
+        uint size = 0, count;
+        if (PdhGetFormattedCounterArrayW(_vramCounter, PDH_FMT_DOUBLE, ref size, out count, null) != PDH_MORE_DATA) return null;
+        var buf = new byte[size];
+        fixed (byte* p = buf)
+        {
+            if (PdhGetFormattedCounterArrayW(_vramCounter, PDH_FMT_DOUBLE, ref size, out count, p) != 0) return null;
+            double max = 0;
+            var items = (PDH_FMT_COUNTERVALUE_ITEM*)p;
+            for (int i = 0; i < count; i++) if (items[i].CStatus <= 1) max = Math.Max(max, items[i].Value);
+            return (max / (1L << 30), _vramTotal);
+        }
+    }
+
+    // The largest graphics card's memory, from the display drivers' registry keys (bytes in HardwareInformation.qwMemorySize).
+    static double? VramTotal()
+    {
+        long max = 0;
+        using var cls = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+        foreach (var name in cls?.GetSubKeyNames() ?? [])
+            try
+            {
+                using var k = cls!.OpenSubKey(name);
+                if (k?.GetValue("HardwareInformation.qwMemorySize") is long q) max = Math.Max(max, q);
+            }
+            catch (System.Security.SecurityException) { } // the "Properties" key is admin-only
+        return max > 0 ? max / (double)(1L << 30) : null;
+    }
+
     public static int? Pid(string instance)
     {
         if (!instance.StartsWith("pid_", StringComparison.Ordinal)) return null;
@@ -70,6 +109,7 @@ public sealed unsafe partial class SystemStats : IDisposable
     public void Dispose()
     {
         if (_gpuQuery != 0) PdhCloseQuery(_gpuQuery);
+        if (_vramQuery is not (0 or -1)) PdhCloseQuery(_vramQuery);
         _gpuQuery = 0;
     }
 

@@ -412,14 +412,21 @@ public sealed class Store : IDisposable
         return d;
     }
 
+    // Apps and sites the user moved to another category on the Apps page.
+    public Dictionary<string, string> CategoryOverrides()
+    {
+        var overrides = new Dictionary<string, string>();
+        using var c = Cmd("SELECT key, category FROM categories", []);
+        using var r = c.ExecuteReader();
+        while (r.Read()) overrides[r.GetString(0)] = r.GetString(1);
+        return overrides;
+    }
+
     // Saved minutes per category today, counted as the dashboard counts them (Sundial itself and hidden sites left out).
     public Dictionary<string, double> TodayByCategory()
     {
         var m = Ms(DateTime.Today.ToUniversalTime());
-        var overrides = new Dictionary<string, string>();
-        using (var c = Cmd("SELECT key, category FROM categories", []))
-        using (var r = c.ExecuteReader())
-            while (r.Read()) overrides[r.GetString(0)] = r.GetString(1);
+        var overrides = CategoryOverrides();
 
         var apps = new List<(string, double, bool)>();
         using (var c = Cmd("""

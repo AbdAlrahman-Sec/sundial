@@ -87,6 +87,7 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial nint DispatchMessageW(MSG* msg);
     [LibraryImport("user32.dll")] public static partial void PostQuitMessage(int code);
     [LibraryImport("user32.dll")] public static partial int DestroyWindow(nint hwnd);
+    [LibraryImport("user32.dll")] public static partial int RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
     [LibraryImport("user32.dll")] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint fn);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string name);
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();

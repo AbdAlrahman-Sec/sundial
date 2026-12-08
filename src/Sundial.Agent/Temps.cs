@@ -102,6 +102,15 @@ public sealed unsafe partial class Temps : IDisposable
         : temps.FirstOrDefault(t => t.Name.StartsWith("Core (Tctl", StringComparison.OrdinalIgnoreCase)).C is > 0 and var a ? a
         : temps.Max(t => t.C);
 
+    // Just the hottest CPU and GPU, for the overlay: no drive queries, CPU from the last background read.
+    public (double? Cpu, double? Gpu) CpuGpu()
+    {
+        double? cpu = _cpus.Count > 0 ? _cpus.Max(c => c.Item3) : null, gpu = null;
+        foreach (var (h, _) in _gpus)
+            if (GpuTemp(h) is { } c && c > (gpu ?? double.MinValue)) gpu = c;
+        return (cpu, gpu);
+    }
+
     // Every sensor that answered: kind ("cpu", "gpu" or "drive"), name, °C.
     public List<(string Kind, string Sensor, double Celsius)> Read()
     {

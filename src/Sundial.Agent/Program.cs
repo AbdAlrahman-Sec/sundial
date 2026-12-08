@@ -11,7 +11,7 @@ internal static unsafe class Program
 {
     const uint WM_TRAY = WM_APP + 1;
     // Sent by the Sundial app (popup buttons). Pause messages return 1 if tracking is paused.
-    const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4;
+    const uint WM_TOGGLE_PAUSE = WM_APP + 2, WM_QUERY_PAUSE = WM_APP + 3, WM_QUIT_AGENT = WM_APP + 4, WM_RELOAD = WM_APP + 6;
     const uint WM_ADDRESS = WM_APP + 5; // the address bar reader saw a new address
     const nuint TickTimer = 1;
     const nuint CmdPause = 1, CmdFolder = 2, CmdQuit = 3, CmdOpen = 4;
@@ -48,7 +48,11 @@ internal static unsafe class Program
     static readonly Temps Temps = new();
     static readonly TempWatch _hot = new();
     static readonly LeakWatch Leaks = new();
-    static readonly Dictionary<string, DateTime> _lastShown = []; // repeat limits: when each alert was last let through
+    static readonly Dictionary<string, DateTime> _lastShown = [];
+    static string _overlayMode = "games";
+    static bool _overlayAuto;
+    static bool? _overlayManual;
+    static Dictionary<string, string> _categoryOverrides = []; // repeat limits: when each alert was last let through
     static readonly DiskWatch DiskBusy = new();
     static Dictionary<string, int> _categoryLimits = new();
     static List<(long Id, string Kind, string Target, int Minutes)> _goals = [];
@@ -118,6 +122,7 @@ internal static unsafe class Program
         ApplySettings();
 
         CreateHiddenWindow();
+        RegisterHotKey(_hwnd, 1, 0x4003, 'O'); // MOD_ALT | MOD_CONTROL | MOD_NOREPEAT; fails harmlessly if another app has it
         AddTrayIcon();
         AddressBar.Start(_hwnd, WM_ADDRESS);
         if (notifyTest)
@@ -204,6 +209,13 @@ internal static unsafe class Program
                 case WM_ADDRESS:
                     if (!Tracker.Away && !_locked && Sites.IsBrowser(Tracker.CurrentApp) && (FocusSite(GetForegroundWindow(), now) | FocusProject(GetForegroundWindow(), now))) Save();
                     return 0;
+                case 0x0312: // WM_HOTKEY: Ctrl+Alt+O
+                    _overlayManual = !Overlay.Visible;
+                    UpdateOverlay();
+                    return 0;
+                case WM_RELOAD: // the dashboard saved a setting that should apply now, not at the next minute's reload
+                    ApplySettings();
+                    return 0;
                 case WM_QUIT_AGENT:
                     DestroyWindow(_hwnd);
                     return 0;
@@ -226,6 +238,7 @@ internal static unsafe class Program
             var before = Tracker.CurrentApp;
             var now = DateTime.UtcNow;
             Tracker.Focus(AppOf(hwnd), now);
+            if (_overlayMode == "games" || _overlayManual != null) UpdateOverlay();
             bool siteChanged = FocusSite(hwnd, now) | FocusProject(hwnd, now);
             // Save on every switch, so a newly opened app shows in the dashboard right away, not up to a minute later.
             if (!string.Equals(before, Tracker.CurrentApp, StringComparison.OrdinalIgnoreCase) || siteChanged) Save();
@@ -674,7 +687,23 @@ internal static unsafe class Program
             _idleAfter = TimeSpan.FromMinutes(m);
         _watch.Limits = Thresholds.Current = Thresholds.From(_settings);
         _rules = _store.LoadRules();
+        _overlayMode = _settings.GetValueOrDefault("overlay") is { } mode && mode is "on" or "off" ? mode : "games";
+        Overlay.Corner = _settings.GetValueOrDefault("overlay.corner") ?? "topright";
+        if (_overlayMode == "games") _categoryOverrides = _store.CategoryOverrides();
+        UpdateOverlay();
     }
+
+    // The stats overlay: always, or only while an app in the Games category is in front (the default).
+    // Ctrl+Alt+O shows or hides it by hand; that holds until the automatic answer changes (a game opens or closes).
+    static void UpdateOverlay()
+    {
+        bool auto = _overlayMode == "on" || _overlayMode == "games" && !_locked && IsGame(Tracker.CurrentApp);
+        if (auto != _overlayAuto) (_overlayAuto, _overlayManual) = (auto, null);
+        Overlay.Show(_overlayManual ?? auto, Temps);
+    }
+
+    static bool IsGame(string? path) =>
+        path != null && CategoryRules.ForApp(path, Path.GetFileNameWithoutExtension(path), _categoryOverrides) == "Games";
 
     // Every app with a window open, in front or not, plus apps seen before that run with no window (in the tray).
     static IEnumerable<string> OpenApps(IEnumerable<string> processes)

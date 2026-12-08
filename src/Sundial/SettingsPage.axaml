@@ -53,6 +53,38 @@
                 </Border>
               </Grid>
             </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Stats overlay" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="CPU, GPU, VRAM, RAM and temperatures in a small strip on top of everything. In games: only while an app in the Games category is in front. Ctrl+Alt+O shows or hides it any time." />
+                </StackPanel>
+                <Border Grid.Column="2" VerticalAlignment="Center" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+                  <StackPanel x:Name="OverlayMode" Orientation="Horizontal">
+                    <Button Classes="pill" Content="Off" Tag="off" Click="OnOverlay" />
+                    <Button Classes="pill" Content="In games" Tag="games" Click="OnOverlay" />
+                    <Button Classes="pill" Content="Always" Tag="on" Click="OnOverlay" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Border>
+            <Border x:Name="OverlayCornerRow" Classes="row">
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Overlay position" />
+                  <TextBlock Classes="muted" Text="A corner of the main screen. Clicks pass through it." TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Column="2" VerticalAlignment="Center" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+                  <StackPanel x:Name="OverlayCorner" Orientation="Horizontal">
+                    <Button Classes="pill" Content="Top left" Tag="topleft" Click="OnOverlayCorner" />
+                    <Button Classes="pill" Content="Top right" Tag="topright" Click="OnOverlayCorner" />
+                    <Button Classes="pill" Content="Bottom left" Tag="bottomleft" Click="OnOverlayCorner" />
+                    <Button Classes="pill" Content="Bottom right" Tag="bottomright" Click="OnOverlayCorner" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Border>
           </StackPanel>
         </Border>
       </StackPanel>
