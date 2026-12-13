@@ -149,7 +149,7 @@ public partial class TestPage : UserControl
 
     static string Pct(double v) => $"{v * 100:0}%";
 
-    Geometry Icon(string level) => Geometry.Parse(level switch
+    internal static Geometry Icon(string level) => Geometry.Parse(level switch
     {
         "limit" => "M2,12 A6,6 0 0 1 14,12 M8,12 L11,7.5",
         "warn" => "M8,2.5 L14,13.5 L2,13.5 Z M8,6.5 L8,9.5 M8,11.5 L8,11.6",
@@ -157,8 +157,10 @@ public partial class TestPage : UserControl
         _ => "M3.5,8.5 L6.5,11.5 L12.5,4.5",
     });
 
-    IBrush Color(string level) =>
-        (this.TryFindResource(level switch { "limit" => "Accent", "warn" => "Alert", _ => "Muted" }, ActualThemeVariant, out var b) ? b as IBrush : null) ?? Brushes.Gray;
+    IBrush Color(string level) => Color(this, level);
+
+    internal static IBrush Color(Control on, string level) =>
+        (on.TryFindResource(level switch { "limit" => "Accent", "warn" => "Alert", _ => "Muted" }, on.ActualThemeVariant, out var b) ? b as IBrush : null) ?? Brushes.Gray;
 
     // Open apps with a window, the ones Sundial knows first (with their icons), most used today first.
     static List<TestApp> OpenApps(int? chosen)
@@ -187,7 +189,7 @@ public partial class TestPage : UserControl
     }
 
     // The exe's path with the least access Windows allows, so it works for elevated apps and anti-cheat-protected games too.
-    static string? ImagePath(int pid)
+    internal static string? ImagePath(int pid)
     {
         var h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, 0, (uint)pid);
         if (h == 0) return null;
@@ -206,7 +208,7 @@ public partial class TestPage : UserControl
     [System.Runtime.InteropServices.LibraryImport("kernel32.dll")] private static partial int QueryFullProcessImageNameW(nint h, uint flags, ref ushort name, ref uint size);
 
     // As the agent stores an app's path (Store.Key): version numbers in folder names become *, so an updated app stays one app.
-    static string Stored(string path)
+    internal static string Stored(string path)
     {
         var dir = Path.GetDirectoryName(path);
         return string.IsNullOrEmpty(dir) ? path : Path.Combine(System.Text.RegularExpressions.Regex.Replace(dir, @"\d+(\.\d+)+", "*"), Path.GetFileName(path));

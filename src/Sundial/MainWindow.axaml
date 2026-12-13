@@ -141,6 +141,12 @@
                 <TextBlock Text="Test" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="nav" Tag="network" Click="OnNav" AutomationProperties.Name="Network">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Data="M2,6.5 C5.5,3.5 10.5,3.5 14,6.5 M4.3,9 C6.5,7.2 9.5,7.2 11.7,9 M8,12 L8,12.1" />
+                <TextBlock Text="Network" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <TextBlock Classes="caption" Text="Alerts" Margin="10,14,0,4" />
             <Button Classes="nav" Tag="alerts" Click="OnNav" AutomationProperties.Name="Alert history">
               <StackPanel Orientation="Horizontal" Spacing="9">
@@ -169,6 +175,7 @@
     <local:BlocksPage x:Name="BlocksPage" Grid.Column="1" IsVisible="False" />
     <local:FocusPage x:Name="FocusPage" Grid.Column="1" IsVisible="False" />
     <local:TestPage x:Name="TestPage" Grid.Column="1" IsVisible="False" />
+    <local:NetworkPage x:Name="NetworkPage" Grid.Column="1" IsVisible="False" />
     <local:GoalsPage x:Name="GoalsPage" Grid.Column="1" IsVisible="False" />
     <local:ProjectsPage x:Name="ProjectsPage" Grid.Column="1" IsVisible="False" />
     <local:AlertsPage x:Name="AlertsPage" Grid.Column="1" IsVisible="False" />

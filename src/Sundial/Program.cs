@@ -96,6 +96,26 @@ internal static class SelfTest
             [new SiteUsage("YouTube", TimeSpan.FromMinutes(40), "Entertainment")]);
         ok &= split.SequenceEqual([("Entertainment", TimeSpan.FromMinutes(40)), ("Productivity", TimeSpan.FromMinutes(30)), ("Other", TimeSpan.FromMinutes(20))]);
 
+        // Network: the verdict blames the right link, and only outside addresses count as internet.
+        var good = new NetCheck(true, 866, new(90, "5 GHz"), false, new(2, 1, 0), new(15, 2, 0), 20, 400, 50, 30, 300);
+        string V(NetCheck c) => Net.Judge(c).Verdict;
+        ok &= V(good) == "Your connection is steady"
+              && V(good with { WifiInfo = new(30, "5 GHz") }) == "Your Wi-Fi signal is weak"
+              && V(good with { Router = new(60, 20, 0), Internet = new(140, 40, 0) }) == "The slow part is inside your home"
+              && V(good with { Internet = new(180, 5, 0) }) == "The slow part is after your router"
+              && V(good with { Internet = new(180, 5, 0), Vpn = true }) == "Your VPN may be slowing you down"
+              && V(good with { Router = null, Internet = new(180, 5, 0) }) == "The internet is slow to answer"
+              && V(good with { DnsMs = 180 }) == "Sites are slow to start loading"
+              && V(good with { BusyPing = 200 }) == "Games and calls will lag during downloads"
+              && V(good with { Wifi = false, WifiInfo = null, LinkMbps = 100, Down = 94 }) == "Your cable connection is capped at 100 Mbps"
+              && V(good with { LinkMbps = 144, Down = 80 }) == "Your Wi-Fi link is the limit"
+              && V(good with { Internet = null, Down = null }) == "Your router works, but the internet doesn't"
+              && V(good with { Down = null, Up = null }) == "Your connection is steady"
+              && Net.Stats([10, 20, 12], 4) == new PingStats(12, 9, 0.25);
+        ok &= Net.IsOutside(System.Net.IPAddress.Parse("1.1.1.1")) && !Net.IsOutside(System.Net.IPAddress.Parse("192.168.1.1"))
+              && !Net.IsOutside(System.Net.IPAddress.Parse("172.20.0.5")) && Net.IsOutside(System.Net.IPAddress.Parse("172.32.0.5"))
+              && !Net.IsOutside(System.Net.IPAddress.Parse("::1")) && !Net.IsOutside(System.Net.IPAddress.Parse("::ffff:10.0.0.1"));
+
         // System history: 5-minute averages, peak with its time; GPU missing on some samples doesn't drag the average down.
         var d0 = new DateTime(2026, 3, 10);
         var sys = Data.SummarizeSystem(d0, [(d0.AddHours(9), 0.2, 0.5, null), (d0.AddHours(9).AddSeconds(30), 0.4, 0.5, 0.3), (d0.AddHours(14), 0.9, 0.7, 0.1)]);

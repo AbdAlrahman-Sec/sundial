@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         BlocksPage.IsVisible = page == "blocks";
         FocusPage.IsVisible = page == "focus";
         TestPage.IsVisible = page == "test";
+        NetworkPage.IsVisible = page == "network";
         GoalsPage.IsVisible = page == "goals";
         ProjectsPage.IsVisible = page == "projects";
         AlertsPage.IsVisible = page == "alerts";
@@ -100,6 +101,7 @@ public partial class MainWindow : Window
             case "blocks": BlocksPage.Load(); break;
             case "focus": FocusPage.Load(); break;
             case "test": TestPage.Load(); break;
+            case "network": NetworkPage.Load(); break;
             case "goals": GoalsPage.Load(); break;
             case "projects": ProjectsPage.Load(); break;
             case "alerts": AlertsPage.Load(); break;
