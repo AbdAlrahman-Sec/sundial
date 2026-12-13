@@ -1,4 +1,7 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Pipes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -6,9 +9,38 @@ using Avalonia.Media.Imaging;
 
 namespace Sundial.App;
 
-public sealed record NetRow(string Name, string Exe, Bitmap? Icon, string Mono, string Count, string Remotes);
+
+// One program. Updated in place each second, so a tooltip stays open while its row changes.
+public sealed class NetRow(string name, string exe, Bitmap? icon) : INotifyPropertyChanged
+{
+    public string Name => name;
+    public string Exe => exe;
+    public Bitmap? Icon => icon;
+    public string Mono { get; } = Ui.Mono(name);
+    public string Count { get; private set; } = "";
+    public string? Remotes { get; private set; }
+    public string Down { get; private set; } = "";
+    public string Up { get; private set; } = "";
+    public double Recent; // Mbps, fading over some seconds: the list's order doesn't jump with every burst
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void Set(int connections, List<string> remotes, (double Down, double Up)? speed)
+    {
+        Count = connections switch { 0 => "", 1 => "1 connection", _ => $"{connections} connections" };
+        Remotes = remotes.Count == 0 ? null : string.Join("\n", remotes.Take(12)) + (remotes.Count > 12 ? $"\nand {remotes.Count - 12} more" : "");
+        Down = speed is { } d ? "↓ " + Short(d.Down) : "";
+        Up = speed is { } u ? "↑ " + Short(u.Up) : "";
+        Recent = speed is { } s ? Recent * 0.8 + (s.Down + s.Up) * 0.2 : 0;
+        PropertyChanged?.Invoke(this, new(null)); // all of it
+    }
+
+    static string Short(double mbps) => mbps <= 0 ? "–" : mbps < 0.1 ? "<0.1 Mbps" : Net.Speed(mbps);
+}
+
 public sealed record NetworkView(bool Running, string Caption, string Headline, string Note, bool HasResult,
-    List<TestStat> Stats, List<TestFinding> Findings, List<NetRow> Apps, bool HasApps);
+    List<TestStat> Stats, List<TestFinding> Findings, ObservableCollection<NetRow> Apps, bool HasApps,
+    string SpeedButton, string AppsNote);
 
 // The Network page: check the connection on a click, and see which programs are connected.
 public partial class NetworkPage : UserControl
@@ -16,13 +48,21 @@ public partial class NetworkPage : UserControl
     string? _status, _problem; // _status: what a running check is doing
     NetCheck? _result;
     DateTime _when;
-    List<NetRow> _apps = [];
+    readonly ObservableCollection<NetRow> _apps = [];
+    readonly Dictionary<int, (string Name, string Exe, Bitmap? Icon)> _programs = []; // by process id, so a live update doesn't look them up again
+    CancellationTokenSource? _meter; // set while speeds are on
+    string? _meterProblem;
 
-    public NetworkPage() => InitializeComponent();
+    public NetworkPage()
+    {
+        InitializeComponent();
+        DetachedFromVisualTree += (_, _) => _meter?.Cancel(); // the window closed: the meter ends with it
+    }
 
     public void Load()
     {
-        _apps = Apps();
+        _programs.Clear(); // Windows reuses process ids
+        if (_meter == null) ShowApps(null);
         Show();
     }
 
@@ -52,7 +92,10 @@ public partial class NetworkPage : UserControl
             ];
             findings = found.Select((f, n) => new TestFinding(f.Title, f.Detail, TestPage.Icon(f.Level), TestPage.Color(this, f.Level), new Thickness(0, n == 0 ? 0 : 0.5, 0, 0))).ToList();
         }
-        DataContext = new NetworkView(_status != null, caption, headline, note, _status == null && _result != null, stats, findings, _apps, _apps.Count > 0);
+        DataContext = new NetworkView(_status != null, caption, headline, note, _status == null && _result != null, stats, findings, _apps, _apps.Count > 0,
+            _meter != null ? "Stop" : "Show speeds",
+            _meterProblem ?? (_meter != null ? "Live speeds, busiest first. Traffic inside your home network isn't counted. Point at a row to see the addresses."
+                : "Point at a row to see the addresses. Show speeds asks for admin permission, because Windows only tells admin programs how much each app uses."));
     }
 
     async void OnCheck(object? sender, RoutedEventArgs e)
@@ -71,28 +114,93 @@ public partial class NetworkPage : UserControl
         Show();
     }
 
-    // Connected programs, all processes of one exe together, most connections first.
-    static List<NetRow> Apps()
+    // The agent counts each program's traffic, elevated, and sends it here every second until we close the pipe.
+    async void OnSpeeds(object? sender, RoutedEventArgs e)
     {
-        var known = Data.AllApps().GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
-        return Net.Connected().Select(n =>
+        if (_meter != null) { _meter.Cancel(); return; }
+        using var stop = _meter = new CancellationTokenSource();
+        _meterProblem = null;
+        try
         {
-            var path = TestPage.ImagePath(n.Pid);
-            var app = path != null ? known.GetValueOrDefault(Categories.AppKey(TestPage.Stored(path))) : null;
-            string exe;
-            try { exe = path != null ? Path.GetFileName(path) : Process.GetProcessById(n.Pid).ProcessName; }
-            catch (ArgumentException) { exe = "closed"; } // exited while we looked
-            string? about = null;
-            try { about = path != null ? FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() : null; } catch (FileNotFoundException) { }
-            return (Net: n, Exe: exe, Name: app?.Name ?? (string.IsNullOrEmpty(about) ? exe : about), app?.IconFile);
-        }).GroupBy(x => x.Exe, StringComparer.OrdinalIgnoreCase)
-        .OrderByDescending(g => g.Sum(x => x.Net.Connections)).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-        .Select(g =>
+            var name = "Sundial.Net." + Guid.NewGuid().ToString("N");
+            using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Sundial.Agent.exe"), "--net " + name) { UseShellExecute = true, Verb = "runas" })?.Dispose();
+            stop.CancelAfter(TimeSpan.FromSeconds(15));
+            try { await pipe.WaitForConnectionAsync(stop.Token); }
+            catch (OperationCanceledException) { _meterProblem = "Live speeds didn't start. Try again."; return; }
+            stop.CancelAfter(Timeout.Infinite);
+            Show();
+            using var reader = new StreamReader(pipe);
+            while (await reader.ReadLineAsync(stop.Token) is { } line)
+            {
+                if (line.StartsWith("error ")) { _meterProblem = $"Windows didn't allow live speeds ({line})."; return; }
+                if (IsEffectivelyVisible) ShowApps(Net.Speeds(line));
+            }
+            _meterProblem = "Live speeds stopped. Try again.";
+        }
+        catch (OperationCanceledException) { } // Stop, or the window closed
+        catch (Win32Exception x) { _meterProblem = x.NativeErrorCode == 1223 ? "Live speeds need admin permission." : $"Live speeds couldn't start: {x.Message}"; }
+        catch (IOException x) { _meterProblem = $"Live speeds stopped: {x.Message}"; }
+        finally
         {
-            int count = g.Sum(x => x.Net.Connections);
-            var remotes = g.SelectMany(x => x.Net.Remotes).Distinct().ToList();
-            return new NetRow(g.First().Name, g.Key, Ui.Icon(g.First().IconFile), Ui.Mono(g.First().Name), count == 1 ? "1 connection" : $"{count} connections",
-                string.Join("\n", remotes.Take(12)) + (remotes.Count > 12 ? $"\nand {remotes.Count - 12} more" : ""));
-        }).ToList();
+            _meter = null;
+            ShowApps(null);
+            Show();
+        }
+    }
+
+    // Connected programs, all processes of one exe together: the busiest first while speeds are on, else the most connections.
+    void ShowApps(Dictionary<int, (double Down, double Up)>? speeds)
+    {
+        var connected = Net.Connected().ToDictionary(n => n.Pid);
+        Dictionary<string, AppTotal>? known = null;
+        (string Name, string Exe, Bitmap? Icon) Program(int pid)
+        {
+            if (_programs.TryGetValue(pid, out var p)) return p;
+            known ??= Data.AllApps().GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
+            return _programs[pid] = Describe(pid, known);
+        }
+        var found = connected.Keys.Union(speeds?.Keys ?? Enumerable.Empty<int>())
+            .GroupBy(pid => Program(pid).Exe, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var p = g.Select(Program).OrderByDescending(x => x.Icon != null).First(); // two programs can share a file name: show the one Sundial knows
+                var row = _apps.FirstOrDefault(r => string.Equals(r.Exe, p.Exe, StringComparison.OrdinalIgnoreCase)) ?? new NetRow(p.Name, p.Exe, p.Icon);
+                var nets = g.Select(pid => connected.GetValueOrDefault(pid)).OfType<NetApp>().ToList();
+                int count = nets.Sum(n => n.Connections);
+                row.Set(count, nets.SelectMany(n => n.Remotes).Distinct().ToList(), speeds == null ? null
+                    : (g.Sum(pid => speeds.GetValueOrDefault(pid).Down), g.Sum(pid => speeds.GetValueOrDefault(pid).Up)));
+                return (Row: row, Count: count);
+            }).ToList();
+        // A program between two bursts stays a few seconds, so rows don't blink in and out.
+        if (speeds != null)
+            foreach (var quiet in _apps.Except(found.Select(x => x.Row)).Where(x => x.Recent > 0.001).ToList())
+            {
+                quiet.Set(0, [], (0, 0));
+                found.Add((quiet, 0));
+            }
+        var rows = found.OrderByDescending(x => Math.Round(x.Row.Recent, 1)).ThenByDescending(x => x.Count).ThenBy(x => x.Row.Exe, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Row).ToList();
+
+        // Only rows that moved, came or went are touched.
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (i < _apps.Count && _apps[i] == rows[i]) continue;
+            _apps.Remove(rows[i]);
+            _apps.Insert(i, rows[i]);
+        }
+        while (_apps.Count > rows.Count) _apps.RemoveAt(_apps.Count - 1);
+    }
+
+    static (string Name, string Exe, Bitmap? Icon) Describe(int pid, Dictionary<string, AppTotal> known)
+    {
+        var path = TestPage.ImagePath(pid);
+        string exe;
+        try { exe = path != null ? Path.GetFileName(path) : Process.GetProcessById(pid).ProcessName; }
+        catch (ArgumentException) { return ("Closed programs", "", null); } // exited while we looked
+        var app = path != null ? known.GetValueOrDefault(Categories.AppKey(TestPage.Stored(path))) : null;
+        string? about = null;
+        try { about = path != null ? FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() : null; } catch (FileNotFoundException) { }
+        return (app?.Name ?? (string.IsNullOrEmpty(about) ? exe : about), exe, Ui.Icon(app?.IconFile));
     }
 }

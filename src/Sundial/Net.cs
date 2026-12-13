@@ -314,7 +314,7 @@ public static partial class Net
     // ---- Which programs are connected ----
 
     // Open TCP connections to addresses outside the home network, per process. No admin needed.
-    // shortcut: TCP only, so video and calls over UDP (QUIC) don't show; Windows only reports those to an admin trace (ETW).
+    // TCP only: UDP (video, calls) has no connections to list, and shows up once speeds are on.
     public static unsafe List<NetApp> Connected()
     {
         var list = new List<(int Pid, IPEndPoint Remote)>();
@@ -331,23 +331,29 @@ public static partial class Net
                 {
                     var row = p + 4 + i * size;
                     int state = *(int*)(v6 ? row + 48 : row), pid = *(int*)(v6 ? row + 52 : row + 20);
-                    var addr = new IPAddress(new ReadOnlySpan<byte>(v6 ? row + 24 : row + 12, v6 ? 16 : 4));
+                    var addr = new ReadOnlySpan<byte>(v6 ? row + 24 : row + 12, v6 ? 16 : 4);
                     var port = v6 ? row + 44 : row + 16; // network byte order
-                    if (state == 5 && IsOutside(addr)) list.Add((pid, new(addr, port[0] << 8 | port[1])));
+                    if (state == 5 && Address.IsOutside(addr)) list.Add((pid, new(new IPAddress(addr), port[0] << 8 | port[1])));
                 }
             }
         }
         return list.GroupBy(x => x.Pid).Select(g => new NetApp(g.Key, g.Count(), g.Select(x => x.Remote.ToString()).Distinct().ToList())).ToList();
     }
 
-    // Not this PC, not the home network.
-    public static bool IsOutside(IPAddress a)
+    // One line from the agent's network meter: each program's speed over the last second, in Mbps.
+    public static Dictionary<int, (double Down, double Up)> Speeds(string line)
     {
-        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
-        if (IPAddress.IsLoopback(a) || a.IsIPv6LinkLocal || a.IsIPv6UniqueLocal || a.IsIPv6Multicast || a.Equals(IPAddress.Any) || a.Equals(IPAddress.IPv6Any)) return false;
-        if (a.AddressFamily != AddressFamily.InterNetwork) return true;
-        var b = a.GetAddressBytes();
-        return !(b[0] is 10 or 127 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31 || b[0] == 169 && b[1] == 254);
+        var parts = line.Split(' ');
+        var speeds = new Dictionary<int, (double, double)>();
+        if (!double.TryParse(parts[0], out var ms) || ms <= 0) return speeds;
+        foreach (var p in parts.Skip(1))
+            if (p.Split(':') is [var a, var d, var u] && uint.TryParse(a, out var pid) && long.TryParse(d, out var down) && long.TryParse(u, out var up))
+            {
+                int id = pid > int.MaxValue ? 4 : (int)pid; // traffic Windows doesn't tie to a program: System
+                var had = speeds.GetValueOrDefault(id);
+                speeds[id] = (had.Item1 + down * 8 / 1000d / ms, had.Item2 + up * 8 / 1000d / ms);
+            }
+        return speeds;
     }
 
     [LibraryImport("iphlpapi.dll")] private static unsafe partial uint GetExtendedTcpTable(byte* table, ref uint size, int order, uint family, int tableClass, uint reserved);

@@ -64,14 +64,17 @@
       </StackPanel>
 
       <StackPanel>
-        <TextBlock Classes="h2" Text="Connected to the internet now" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h2" Text="Connected to the internet now" />
+          <Button Grid.Column="1" Classes="link" Content="{Binding SpeedButton}" Click="OnSpeeds" VerticalAlignment="Top" />
+        </Grid>
         <Border Classes="group" Padding="16,6">
           <Panel>
             <TextBlock Classes="muted" Margin="0,10" Text="Nothing is connected right now." IsVisible="{Binding !HasApps}" />
             <ItemsControl ItemsSource="{Binding Apps}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:NetRow">
-                  <Grid ColumnDefinitions="32,12,*,12,Auto" Margin="0,8" Background="Transparent" ToolTip.Tip="{Binding Remotes}">
+                  <Grid ColumnDefinitions="32,12,*,96,96,104" Margin="0,8" Background="Transparent" ToolTip.Tip="{Binding Remotes}">
                     <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
                       <Panel>
                         <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
@@ -84,7 +87,9 @@
                       <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="muted" Text="{Binding Exe}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Count}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding Down}" FontSize="13" FontFeatures="tnum" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding Up}" FontSize="13" FontFeatures="tnum" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="5" Classes="muted" Text="{Binding Count}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -92,7 +97,7 @@
           </Panel>
         </Border>
         <TextBlock Classes="muted" Margin="4,10,4,0" TextWrapping="Wrap"
-                   Text="Point at a row to see the addresses. A connection doesn't mean heavy use: Windows only tells admin programs how much data each one moves. Video and calls that use UDP aren't listed." />
+                   Text="{Binding AppsNote}" />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

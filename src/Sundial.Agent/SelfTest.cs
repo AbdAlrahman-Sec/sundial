@@ -163,6 +163,12 @@ internal static class SelfTest
             var stamps = Enumerable.Range(0, 601).Select(i => i * 166_667L).ToList(); // 60 fps for 10 s
             stamps.Add(stamps[^1] + 1_000_000); // one 100 ms hitch
             Check(BenchRule.Fps(stamps) is ({ } fp, { } onePct) && Math.Abs(fp - 59.4) < 0.5 && Math.Abs(onePct - 60) < 1 && BenchRule.Fps([1, 2]) == (null, null), "fps from frame times");
+            // Network meter: process, size, remote and own address; home traffic doesn't count.
+            byte[] Net(byte[] remote, byte[] own) => [7, 0, 0, 0, 0xDC, 5, 0, 0, .. remote, .. own, 0, 0, 0, 0];
+            byte[] own4 = [192, 168, 1, 5], own6 = [0x20, 1, .. new byte[14]];
+            Check(NetMeter.Read(11, Net([1, 1, 1, 1], own4)) == (7u, 1500u, true) && NetMeter.Read(42, Net([1, 1, 1, 1], own4)) == (7u, 1500u, false)
+                  && NetMeter.Read(59, Net(own6, own6)) == (7u, 1500u, true) && NetMeter.Read(11, Net([192, 168, 1, 1], own4)) == null
+                  && NetMeter.Read(12, Net([1, 1, 1, 1], own4)) == null && NetMeter.Read(27, Net([1, 1, 1, 1], own4)) == null, "network meter");
 
             Check(GoalRule.Reached(180, 180) && !GoalRule.Reached(179.5, 180) && !GoalRule.Reached(10, 0)
                   && GoalRule.Message("category", "Productivity", 180).Title == "Goal reached: 3h 00m of Productivity"

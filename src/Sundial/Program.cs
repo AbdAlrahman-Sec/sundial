@@ -112,9 +112,11 @@ internal static class SelfTest
               && V(good with { Internet = null, Down = null }) == "Your router works, but the internet doesn't"
               && V(good with { Down = null, Up = null }) == "Your connection is steady"
               && Net.Stats([10, 20, 12], 4) == new PingStats(12, 9, 0.25);
-        ok &= Net.IsOutside(System.Net.IPAddress.Parse("1.1.1.1")) && !Net.IsOutside(System.Net.IPAddress.Parse("192.168.1.1"))
-              && !Net.IsOutside(System.Net.IPAddress.Parse("172.20.0.5")) && Net.IsOutside(System.Net.IPAddress.Parse("172.32.0.5"))
-              && !Net.IsOutside(System.Net.IPAddress.Parse("::1")) && !Net.IsOutside(System.Net.IPAddress.Parse("::ffff:10.0.0.1"));
+        bool Out(string a) => Address.IsOutside(System.Net.IPAddress.Parse(a).GetAddressBytes());
+        ok &= Out("1.1.1.1") && Out("172.32.0.5") && Out("2606:4700::1111") && Out("::ffff:1.1.1.1")
+              && !Out("192.168.1.1") && !Out("172.20.0.5") && !Out("::1") && !Out("::ffff:10.0.0.1") && !Out("fe80::1") && !Out("fd00::1") && !Out("239.255.255.250");
+        var speeds = Net.Speeds("1000 7:1250000:125000 4294967295:125000:0 junk");
+        ok &= speeds.Count == 2 && speeds[7] == (10, 1) && speeds[4] == (1, 0) && Net.Speeds("").Count == 0;
 
         // System history: 5-minute averages, peak with its time; GPU missing on some samples doesn't drag the average down.
         var d0 = new DateTime(2026, 3, 10);

@@ -26,6 +26,7 @@
     <Compile Include="..\Sundial.Agent\CategoryRules.cs" Link="CategoryRules.cs" />
     <Compile Include="..\Sundial.Agent\SystemStats.cs" Link="SystemStats.cs" />
     <Compile Include="..\Sundial.Agent\AlertConfig.cs" Link="AlertConfig.cs" />
+    <Compile Include="..\Sundial.Agent\Address.cs" Link="Address.cs" />
   </ItemGroup>
 
 </Project>
