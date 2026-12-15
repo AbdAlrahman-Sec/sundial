@@ -33,9 +33,10 @@ jobs:
       - name: Self-tests
         shell: pwsh
         run: |
-          # Both are window programs, which PowerShell doesn't wait for on its own.
+          # Both are window programs, which PowerShell doesn't wait for on its own, and whose output it shows only from a file.
           foreach ($exe in 'Sundial.Agent', 'Sundial') {
-            $p = Start-Process "pub/Sundial/$exe.exe" '--selftest' -Wait -PassThru
+            $p = Start-Process "pub/Sundial/$exe.exe" '--selftest' -Wait -PassThru -RedirectStandardOutput selftest.txt
+            Get-Content selftest.txt
             if ($p.ExitCode) { throw "$exe self-test failed with exit code $($p.ExitCode)" }
           }
       - name: Installer

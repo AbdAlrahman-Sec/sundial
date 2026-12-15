@@ -13,7 +13,15 @@ public static class Quit
 
     // Its processes in this sign-in session: services and other users' programs are left alone.
     public static Process[] Instances(string exe) =>
-        Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Where(p => p.SessionId == Session).ToArray();
+        Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Where(p => p.SessionId == Session && !Ended(p)).ToArray();
+
+    // Windows can go on listing a program for a moment after it has ended, so being listed isn't proof that it runs.
+    static bool Ended(Process p)
+    {
+        try { return p.HasExited; }
+        catch (InvalidOperationException) { return true; }
+        catch (Win32Exception) { return false; } // runs as administrator: can't tell, so it counts as running
+    }
 
     // Process names running in this session, to know which programs can be quit right now.
     public static HashSet<string> Running()
