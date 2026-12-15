@@ -2,6 +2,10 @@
 
 A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, a stats overlay for games, an internet check, and alerts when something on your PC needs a look. Everything stays on your machine.
 
+<p align="center"><img src="docs/promo.webp" width="640" alt="A short animation: Sundial shows where the day went, holds a time limit, blocks distractions during focus, watches the PC and sends an alert when something is wrong"></p>
+
+![The Day page: screen time by hour, a timeline of the day, goals and projects](docs/day.png)
+
 ## Install
 
 For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside the download.
@@ -21,6 +25,14 @@ Two things ask for admin permission, because Windows only tells admin programs: 
 ## The dashboard
 
 Left-click the tray icon to open the dashboard, right-click for the popup (today at a glance, pause, system load). The sidebar is in sections:
+
+<table>
+<tr><td><img src="docs/week.png" alt="The Week page: a bar per day, changes against last week, and focus"></td><td><img src="docs/apps.png" alt="The Apps page: every app with its category, today's time and limits"></td></tr>
+<tr><td><img src="docs/categories.png" alt="The Categories page: time per category with daily limits"></td><td><img src="docs/limits.png" alt="The Limits page: daily time limits per app and custom alerts"></td></tr>
+<tr><td><img src="docs/system.png" alt="The System page: CPU, memory and GPU over the day, temperatures and programs"></td><td><img src="docs/alert-history.png" alt="The Alert history page: the alerts of each day, by kind"></td></tr>
+</table>
+
+The pictures show made-up data.
 
 **Overview**
 - **Day:** screen time by hour, a timeline, most used apps, goals, projects, live CPU/memory/GPU and the day's alerts. Browse back day by day.

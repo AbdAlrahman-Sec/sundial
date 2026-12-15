@@ -19,9 +19,11 @@ internal static partial class Program
 
         // One UI process at a time. It owns two named events; the agent (or a second launch) sets one to wake it,
         // which shows the popup or dashboard instantly instead of starting a new process.
-        _popup = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Popup", out bool first);
-        _dashboard = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Dashboard");
-        _warn = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Warn");
+        // A copy opened on other data (SUNDIAL_DATA, see Data.Dir) runs beside the real one, under names nothing else sets.
+        string own = Environment.GetEnvironmentVariable("SUNDIAL_DATA") is { Length: > 0 } ? ".Other" : "";
+        _popup = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Popup" + own, out bool first);
+        _dashboard = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Dashboard" + own);
+        _warn = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sundial.App.Warn" + own);
         if (!first)
         {
             AllowSetForegroundWindow(-1); // pass our right to take focus on to the running instance
