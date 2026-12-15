@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -148,6 +149,12 @@ internal static class SelfTest
               && TestPage.FpsNote(90, null) == "90 fps" && TestPage.FpsNote(null, 60) == ""
               && NetRow.Size(500_000) == "<1 MB" && NetRow.Size(340 * 1048576.0) == "340 MB" && NetRow.Size(1.5 * (1 << 30)) == "1.5 GB";
 
+        // The lines Settings gives to connect an AI app: the settings-file entry must be JSON that gives the path back unchanged.
+        const string exe = @"C:\Users\Ann O'Neil\AppData\Local\Programs\Sundial\Sundial.exe";
+        var entry = JsonNode.Parse(SettingsPage.McpSetup(exe, changes: true, json: true))!["mcpServers"]!["sundial"]!;
+        ok &= (string?)entry["command"] == exe && entry["args"]!.ToJsonString() == """["--mcp","--allow-changes"]"""
+              && JsonNode.Parse(SettingsPage.McpSetup(exe, false, true))!["mcpServers"]!["sundial"]!["args"]!.ToJsonString() == """["--mcp"]"""
+              && SettingsPage.McpSetup(exe, false, false) == $"claude mcp add sundial -- \"{exe}\" --mcp" && SettingsPage.McpSetup(exe, true, false).EndsWith(" --mcp --allow-changes");
         // Update check: only a release that is newer counts, and 0.10 is newer than 0.9.
         Version? New(string address, string mine) => SettingsPage.Newer(address, Version.Parse(mine));
         ok &= New("https://github.com/x/y/releases/tag/v0.6.0", "0.5.0.0") == new Version(0, 6, 0) && New("https://github.com/x/y/releases/tag/v0.10.0", "0.9.0.0") != null

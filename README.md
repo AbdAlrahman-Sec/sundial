@@ -117,7 +117,7 @@ Nothing is connected until you do it yourself. Add Sundial to your AI app as a l
   { "mcpServers": { "sundial": { "command": "C:\\path\\to\\Sundial.exe", "args": ["--mcp"] } } }
   ```
 
-With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundial.exe`.
+**Settings → AI apps** shows both lines with your own path filled in, ready to copy. With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundial.exe`.
 
 | It can read | What that is |
 |---|---|

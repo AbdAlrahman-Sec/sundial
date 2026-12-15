@@ -1,5 +1,6 @@
 using Avalonia.Platform.Storage;
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -23,6 +24,28 @@ public partial class SettingsPage : UserControl
         InitializeComponent();
         DataPath.Text = Data.Dir;
         VersionText.Text = $"Sundial {Mine.ToString(3)}";
+        ShowMcp();
+    }
+
+    // What to paste into an AI app to connect it: Claude Code's command, or the settings-file entry most other apps take.
+    public static string McpSetup(string exe, bool changes, bool json) => json
+        ? $$"""{ "mcpServers": { "sundial": { "command": {{JsonValue.Create(exe).ToJsonString()}}, "args": ["--mcp"{{(changes ? ", \"--allow-changes\"" : "")}}] } } }"""
+        : $"claude mcp add sundial -- \"{exe}\" --mcp{(changes ? " --allow-changes" : "")}";
+
+    void ShowMcp(object? sender = null, RoutedEventArgs? e = null)
+    {
+        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
+        bool changes = McpChanges.IsChecked == true;
+        McpCodeCopy.Tag = McpCode.Text = McpSetup(exe, changes, json: false);
+        McpJsonCopy.Tag = McpJson.Text = McpSetup(exe, changes, json: true);
+        McpCodeCopy.Content = McpJsonCopy.Content = "Copy";
+    }
+
+    async void OnCopy(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string text } button || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(text); button.Content = "Copied"; }
+        catch (Exception) { button.Content = "Try again"; } // another program is holding the clipboard
     }
 
     public void Load()

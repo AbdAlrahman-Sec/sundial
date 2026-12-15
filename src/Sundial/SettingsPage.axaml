@@ -153,6 +153,50 @@
         </Border>
       </StackPanel>
 
+      <!-- AI apps: how to connect one. Nothing here is saved or switched on; it only shows what to paste into the app. -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="AI apps" />
+        <Border Classes="group" Padding="16,0">
+          <StackPanel>
+          <Border Classes="row">
+            <StackPanel>
+              <TextBlock Classes="title" Text="Connect an AI app (MCP)" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="An AI app such as Claude can answer &quot;where did my week go?&quot; from Sundial's data. Nothing is connected until you add Sundial to the app yourself, with one of the lines below. What the app reads goes to its maker." />
+            </StackPanel>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Let it make changes" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Adds --allow-changes to the lines below, so the app can also set limits and goals and start focus sessions. Without it, the app can only read." />
+              </StackPanel>
+              <ToggleSwitch x:Name="McpChanges" Grid.Column="2" IsCheckedChanged="ShowMcp" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <TextBlock Classes="title" Text="Claude Code" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Run this in a terminal, then start a new session." />
+                <SelectableTextBlock x:Name="McpCode" FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button x:Name="McpCodeCopy" Grid.Column="2" Classes="flat" Content="Copy" Padding="14,0" MinWidth="76" HorizontalContentAlignment="Center" Click="OnCopy" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <TextBlock Classes="title" Text="Claude Desktop and most other apps" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Add this to the app's MCP settings file, then restart the app." />
+                <SelectableTextBlock x:Name="McpJson" FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button x:Name="McpJsonCopy" Grid.Column="2" Classes="flat" Content="Copy" Padding="14,0" MinWidth="76" HorizontalContentAlignment="Center" Click="OnCopy" />
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
       <!-- About -->
       <StackPanel>
         <TextBlock Classes="h2" Text="About" />
