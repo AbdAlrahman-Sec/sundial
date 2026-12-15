@@ -117,3 +117,15 @@ bin\Release\Sundial.Agent.exe
 Open data folder and Quit live in the popup's **⋯** menu; Shift+right-click shows the classic tray menu. The dashboard process stays warm for 5 minutes after its last window closes, so the next click opens instantly.
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass). `Sundial.Agent.exe --test-notify` sends one test notification (`--quiet` for the Silent style).
+
+## Code signing policy
+
+Releases are not signed yet, which is why Windows shows the *"Windows protected your PC"* notice the first time. Free signing for open-source projects is being set up.
+
+- **Build:** the download is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
+- **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The one feature that does is the **Network** page's connection check, which runs only when you click it and talks to Cloudflare's public speed test.
+
+## License
+
+[MIT](LICENSE).

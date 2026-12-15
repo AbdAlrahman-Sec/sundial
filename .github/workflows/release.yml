@@ -1,0 +1,40 @@
+name: Release build
+
+# Builds the download on GitHub's own machines, straight from this repository,
+# so anyone can check that Sundial.zip matches the source (and a code signature can vouch for it).
+# shortcut: builds and tests only; add the signing step and attach the zip to the release once a certificate is granted.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish
+        shell: pwsh
+        run: |
+          foreach ($p in 'Sundial.Agent', 'Sundial') {
+            dotnet publish src/$p -c Release -r win-x64 --self-contained -o pub/Sundial
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Self-tests
+        shell: pwsh
+        run: |
+          # Both are window programs, which PowerShell doesn't wait for on its own.
+          foreach ($exe in 'Sundial.Agent', 'Sundial') {
+            $p = Start-Process "pub/Sundial/$exe.exe" '--selftest' -Wait -PassThru
+            if ($p.ExitCode) { throw "$exe self-test failed with exit code $($p.ExitCode)" }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sundial
+          path: pub
