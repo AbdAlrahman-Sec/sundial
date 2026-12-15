@@ -173,7 +173,13 @@ internal static class Mcp
     static JsonNode Focus(JsonObject? a)
     {
         int minutes = Whole(a, "minutes", 240);
-        if (minutes == 0) { Data.EndFocus(); return Done("No focus session is running now."); }
+        if (minutes == 0)
+        {
+            var running = Data.FocusHistory(1).FirstOrDefault(s => s.Running); // read first, so the reply can say what was ended
+            Data.EndFocus();
+            return Done(running == null ? "No focus session was running, so nothing changed."
+                : $"Ended the focus session that started at {running.Start:HH:mm}. It ran {Math.Round(running.Length.TotalMinutes)} of its {running.Planned.TotalMinutes:0} minutes.");
+        }
         var apps = Apps();
         var block = (a?["block_apps"] as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue(out string? s) ? App(apps, s) : throw new ArgumentException("block_apps must be app names.")).ToList();
         Data.StartFocus(minutes, block.Select(x => x.Id).Distinct());
