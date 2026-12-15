@@ -14,6 +14,7 @@ internal static partial class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
+        if (args.Contains("--mcp")) return Mcp.Run(); // an AI app's connection, see Mcp: answers on stdout, no window
         StartWithPopup = args.Contains("--popup");
         StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
 
@@ -119,6 +120,23 @@ internal static class SelfTest
               && !Out("192.168.1.1") && !Out("172.20.0.5") && !Out("::1") && !Out("::ffff:10.0.0.1") && !Out("fe80::1") && !Out("fd00::1") && !Out("239.255.255.250");
         var speeds = Net.Speeds("1000 7:1250000:125000 4294967295:125000:0 junk");
         ok &= speeds.Count == 2 && speeds[7] == (10, 1) && speeds[4] == (1, 0) && Net.Speeds("").Count == 0;
+
+        // MCP: the handshake, the tool list, and no reply or a clear refusal for the rest.
+        string Rpc(string line) => Mcp.Answer(line) ?? "";
+        ok &= Rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""").Contains("\"protocolVersion\":\"2025-03-26\"")
+              && Rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}""").Contains("\"protocolVersion\":\"2025-11-25\"")
+              && Rpc("""{"jsonrpc":"2.0","method":"notifications/initialized"}""") == ""
+              && Rpc("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""") is var list && list.Contains("\"id\":\"a\"") && list.Contains("\"name\":\"screen_time\"") && list.Contains("\"readOnlyHint\":true")
+              && Rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_everything"}}""").Contains("\"isError\":true")
+              && Rpc("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screen_time","arguments":{"days":500}}}""").Contains("\"isError\":true")
+              && Rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/list"}""").Contains("-32601") && Rpc("not json").Contains("-32700");
+        var d1 = new DateTime(2026, 3, 10);
+        ok &= Mcp.Range(null, d1) == (d1, 1)
+              && Mcp.Range(System.Text.Json.Nodes.JsonNode.Parse("""{"from":"2026-03-01","days":7}""")!.AsObject(), d1) == (new DateTime(2026, 3, 1), 7);
+
+        ok &= TestPage.FpsNote(72.4, 64) == "72 fps · up 8" && TestPage.FpsNote(60, 71.2) == "60 fps · down 11" && TestPage.FpsNote(60.2, 59.9) == "60 fps · same as before"
+              && TestPage.FpsNote(90, null) == "90 fps" && TestPage.FpsNote(null, 60) == ""
+              && NetRow.Size(500_000) == "<1 MB" && NetRow.Size(340 * 1048576.0) == "340 MB" && NetRow.Size(1.5 * (1 << 30)) == "1.5 GB";
 
         // Update check: only a release that is newer counts, and 0.10 is newer than 0.9.
         Version? New(string address, string mine) => SettingsPage.Newer(address, Version.Parse(mine));

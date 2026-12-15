@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Load();
+        Welcome.IsVisible = Data.Settings().GetValueOrDefault("welcome") == "1";
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
         YearPage.DayPicked += day => { _day = day; Navigate("day"); };
         AlertsPage.Open += Navigate;
@@ -54,6 +55,19 @@ public partial class MainWindow : Window
 
     string _page = "day";
     bool Editing => _page is "settings" or "alertsettings"; // pages with inputs: no timed reloads under the cursor
+
+    void OnWelcomeStartup(object? sender, RoutedEventArgs e)
+    {
+        SettingsPage.SetStartup(true);
+        WelcomeStartup.Content = "Opens at sign-in";
+        WelcomeStartup.IsEnabled = false;
+    }
+
+    void OnWelcomeDone(object? sender, RoutedEventArgs e)
+    {
+        SettingsPage.Save("welcome", "0"); // if the agent is busy writing, the card comes back once more
+        Welcome.IsVisible = false;
+    }
 
     void OnNav(object? sender, RoutedEventArgs e)
     {

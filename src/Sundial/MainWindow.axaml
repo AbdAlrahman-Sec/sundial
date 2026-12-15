@@ -206,6 +206,21 @@
           </Border>
         </Grid>
 
+        <!-- A new install: shown until closed. -->
+        <Border x:Name="Welcome" Classes="group" Padding="22,18" IsVisible="False">
+          <Grid ColumnDefinitions="*,24,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Sundial is running" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="From now on it counts the time you spend in each app and keeps an eye on this PC. Everything stays on this PC. Its icon lives by the clock, sometimes under the ^ arrow: left-click it for this window, right-click it for today at a glance." />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button x:Name="WelcomeStartup" Classes="flat" Content="Open at sign-in" Padding="14,0" Click="OnWelcomeStartup" />
+              <Button Classes="primary" Content="Got it" Padding="14,0" Click="OnWelcomeDone" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
         <!-- Screen time, hourly chart, and the day at a glance -->
         <Border Classes="group" Padding="22,20,22,16">
           <Grid ColumnDefinitions="*,28,Auto,28,200">

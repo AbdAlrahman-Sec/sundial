@@ -21,12 +21,14 @@ public sealed class NetRow(string name, string exe, Bitmap? icon) : INotifyPrope
     public string? Remotes { get; private set; }
     public string Down { get; private set; } = "";
     public string Up { get; private set; } = "";
+    public string Used { get; private set; } = "";
     public double Recent; // Mbps, fading over some seconds: the list's order doesn't jump with every burst
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void Set(int connections, List<string> remotes, (double Down, double Up)? speed)
+    public void Set(int connections, List<string> remotes, (double Down, double Up)? speed, double usedBytes = 0)
     {
+        Used = speed == null ? "" : Size(usedBytes);
         Count = connections switch { 0 => "", 1 => "1 connection", _ => $"{connections} connections" };
         Remotes = remotes.Count == 0 ? null : string.Join("\n", remotes.Take(12)) + (remotes.Count > 12 ? $"\nand {remotes.Count - 12} more" : "");
         Down = speed is { } d ? "↓ " + Short(d.Down) : "";
@@ -34,6 +36,9 @@ public sealed class NetRow(string name, string exe, Bitmap? icon) : INotifyPrope
         Recent = speed is { } s ? Recent * 0.8 + (s.Down + s.Up) * 0.2 : 0;
         PropertyChanged?.Invoke(this, new(null)); // all of it
     }
+
+    // Data moved since speeds were turned on.
+    public static string Size(double bytes) => bytes < 1 << 20 ? "<1 MB" : bytes < 1 << 30 ? $"{bytes / (1 << 20):0} MB" : $"{bytes / (1 << 30):0.0} GB";
 
     static string Short(double mbps) => mbps <= 0 ? "–" : mbps < 0.1 ? "<0.1 Mbps" : Net.Speed(mbps);
 }
@@ -51,6 +56,7 @@ public partial class NetworkPage : UserControl
     readonly ObservableCollection<NetRow> _apps = [];
     readonly Dictionary<int, (string Name, string Exe, Bitmap? Icon)> _programs = []; // by process id, so a live update doesn't look them up again
     CancellationTokenSource? _meter; // set while speeds are on
+    readonly Dictionary<string, double> _used = new(StringComparer.OrdinalIgnoreCase); // bytes per exe since speeds were turned on
     string? _meterProblem;
 
     public NetworkPage()
@@ -94,7 +100,7 @@ public partial class NetworkPage : UserControl
         }
         DataContext = new NetworkView(_status != null, caption, headline, note, _status == null && _result != null, stats, findings, _apps, _apps.Count > 0,
             _meter != null ? "Stop" : "Show speeds",
-            _meterProblem ?? (_meter != null ? "Live speeds, busiest first. Traffic inside your home network isn't counted. Point at a row to see the addresses."
+            _meterProblem ?? (_meter != null ? "Live speeds, busiest first, then how much each has moved since you turned this on. Traffic inside your home network isn't counted. Point at a row to see the addresses."
                 : "Point at a row to see the addresses. Show speeds asks for admin permission, because Windows only tells admin programs how much each app uses."));
     }
 
@@ -120,6 +126,7 @@ public partial class NetworkPage : UserControl
         if (_meter != null) { _meter.Cancel(); return; }
         using var stop = _meter = new CancellationTokenSource();
         _meterProblem = null;
+        _used.Clear();
         try
         {
             var name = "Sundial.Net." + Guid.NewGuid().ToString("N");
@@ -168,15 +175,18 @@ public partial class NetworkPage : UserControl
                 var row = _apps.FirstOrDefault(r => string.Equals(r.Exe, p.Exe, StringComparison.OrdinalIgnoreCase)) ?? new NetRow(p.Name, p.Exe, p.Icon);
                 var nets = g.Select(pid => connected.GetValueOrDefault(pid)).OfType<NetApp>().ToList();
                 int count = nets.Sum(n => n.Connections);
-                row.Set(count, nets.SelectMany(n => n.Remotes).Distinct().ToList(), speeds == null ? null
-                    : (g.Sum(pid => speeds.GetValueOrDefault(pid).Down), g.Sum(pid => speeds.GetValueOrDefault(pid).Up)));
+                (double Down, double Up)? speed = speeds == null ? null
+                    : (g.Sum(pid => speeds.GetValueOrDefault(pid).Down), g.Sum(pid => speeds.GetValueOrDefault(pid).Up));
+                // shortcut: a reading is taken as one second's worth (the agent sends one a second); carry the real interval if totals ever need to be exact.
+                if (speed is { } s) _used[p.Exe] = _used.GetValueOrDefault(p.Exe) + (s.Down + s.Up) * 125_000;
+                row.Set(count, nets.SelectMany(n => n.Remotes).Distinct().ToList(), speed, _used.GetValueOrDefault(p.Exe));
                 return (Row: row, Count: count);
             }).ToList();
         // A program between two bursts stays a few seconds, so rows don't blink in and out.
         if (speeds != null)
             foreach (var quiet in _apps.Except(found.Select(x => x.Row)).Where(x => x.Recent > 0.001).ToList())
             {
-                quiet.Set(0, [], (0, 0));
+                quiet.Set(0, [], (0, 0), _used.GetValueOrDefault(quiet.Exe));
                 found.Add((quiet, 0));
             }
         var rows = found.OrderByDescending(x => Math.Round(x.Row.Recent, 1)).ThenByDescending(x => x.Count).ThenBy(x => x.Row.Exe, StringComparer.OrdinalIgnoreCase)

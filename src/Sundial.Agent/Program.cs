@@ -114,7 +114,9 @@ internal static unsafe class Program
         _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
         var iconDir = Path.Combine(_dataDir, "icons");
         Directory.CreateDirectory(iconDir);
+        bool fresh = !File.Exists(Path.Combine(_dataDir, "sundial.db"));
         _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
+        if (fresh) _store.SaveSetting("welcome", "1"); // the dashboard greets a new user until they close the card
         _watch = new ResourceWatch(_store.LoadBaselines());
         foreach (var (kind, title, at) in _store.AlertsSince(DateTime.UtcNow.AddDays(-1))) _lastShown[RepeatKey(kind, title)] = at; // a day: the longest repeat limit
         _limited = _store.LimitedPaths();
@@ -144,6 +146,7 @@ internal static unsafe class Program
         _lastFlush = DateTime.UtcNow;
         Tracker.Focus(AppOf(GetForegroundWindow()), _lastFlush);
         FocusSite(GetForegroundWindow(), _lastFlush);
+        if (fresh) OpenUi("dashboard"); // a first start with nothing to see looks like nothing happened
 
         MSG msg;
         while (GetMessageW(&msg, 0, 0, 0) > 0)

@@ -65,8 +65,13 @@ public partial class SettingsPage : UserControl
     void OnStartup(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        SetStartup(Startup.IsChecked == true);
+    }
+
+    public static void SetStartup(bool on)
+    {
         using var run = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (Startup.IsChecked == true) run.SetValue("Sundial", $"\"{AgentExe}\"");
+        if (on) run.SetValue("Sundial", $"\"{AgentExe}\"");
         else run.DeleteValue("Sundial", throwOnMissingValue: false);
     }
 

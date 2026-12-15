@@ -10,17 +10,17 @@ A light Windows app that shows where your time and your PC's resources go: hours
 
 For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside the download.
 
-1. Download **Sundial.zip** from the [latest release](../../releases/latest).
-2. Unzip it somewhere it can stay, for example `Documents\Sundial`. (Not straight from the zip: Windows runs it from a temporary folder that gets cleaned up.)
-3. Open **Sundial.Agent.exe**. The first time, Windows may say *"Windows protected your PC"* because the app isn't signed: click **More info**, then **Run anyway**.
-4. A Sundial icon appears by the clock (it may be under the **^** arrow). Click it to open the dashboard.
-5. In **Settings**, turn on **Open at sign-in** so Sundial starts with Windows.
+1. Download **Sundial-Setup.exe** from the [latest release](../../releases/latest) and open it. Windows may say *"Windows protected your PC"* because the app isn't signed yet: click **More info**, then **Run anyway**.
+2. Setup installs for you only, so it doesn't ask for admin permission. Leave **Start Sundial when I sign in to Windows** ticked.
+3. Sundial starts and its dashboard opens. From then on its icon sits by the clock (it may be under the **^** arrow): left-click it for the dashboard, right-click it for today at a glance.
+
+**Without Setup:** download **Sundial.zip** instead and unzip it somewhere it can stay, for example `Documents\Sundial` (not straight from the zip: Windows runs it from a temporary folder that gets cleaned up). Open **Sundial.Agent.exe**, and turn on **Open at sign-in** in **Settings**.
 
 Two things ask for admin permission, because Windows only tells admin programs: the **Test** page, to count a game's frame rate, and **Show speeds** on the **Network** page, to see how much each app downloads and uploads. Say no and everything else still works.
 
-**Update:** **Settings → Check for updates** tells you when there is a newer version (it asks GitHub only when you press it). To install one, quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
+**Update:** **Settings → Check for updates** tells you when there is a newer version (it asks GitHub only when you press it). To install one, run the new **Sundial-Setup.exe**: it closes Sundial, replaces it and starts it again. With the zip: quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept either way.
 
-**Uninstall:** turn off **Open at sign-in**, quit Sundial, then delete its folder. To remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. To remove your data too, delete `%LOCALAPPDATA%\Sundial`.
+**Uninstall:** in Windows' **Settings → Apps → Installed apps**, find Sundial and choose **Uninstall**. With the zip: turn off **Open at sign-in**, quit Sundial, then delete its folder; to remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. Your data stays either way: to remove it too, delete `%LOCALAPPDATA%\Sundial`.
 
 ## The dashboard
 
@@ -52,8 +52,8 @@ The pictures show made-up data.
 
 **This PC**
 - **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work).
-- **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back.
-- **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
+- **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back. Past tests show each one's frame rate and how it moved since that app's test before.
+- **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading, and how much data it has moved since you turned that on. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
 
 **Alerts**
 - **History:** every alert Sundial has sent, grouped by day and filterable by kind. Click one to jump to its setting.
@@ -105,6 +105,31 @@ In **Alerts → Settings**:
 
 Limits always fire at the exact time you set.
 
+## Connect an AI app (MCP)
+
+Sundial can answer an AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.io), such as Claude, so you can ask it things like "where did my week go?", "what was heating my PC yesterday?" or "how often did I go over my limits?".
+
+Nothing is connected until you do it yourself. Add Sundial to your AI app as a local server that runs `Sundial.exe --mcp`:
+
+- **Claude Code:** `claude mcp add sundial -- "C:\path\to\Sundial.exe" --mcp`
+- **Claude Desktop and most others:** in the app's MCP settings file, add
+  ```json
+  { "mcpServers": { "sundial": { "command": "C:\\path\\to\\Sundial.exe", "args": ["--mcp"] } } }
+  ```
+
+With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundial.exe`.
+
+| It can read | What that is |
+|---|---|
+| `screen_time` | Minutes per day, app, website and category, for the days you ask about |
+| `pc_health` | Processor, memory and graphics card load, temperatures, and the programs that used the most |
+| `alerts` | The alerts Sundial showed you |
+| `habits` | Your limits, your goals with the last 7 days, and recent focus sessions |
+
+- **It only reads.** It cannot change a limit, a setting or any data.
+- **It runs only while the AI app keeps it open**, shows no window, and makes no internet connection of its own.
+- **What the AI app reads leaves your PC:** it goes to whoever runs that AI. That is app and website names with their times, never page titles or addresses, which Sundial doesn't keep.
+
 ## How it is built
 
 Two programs, so the part that is always running stays tiny:
@@ -134,9 +159,9 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 
 Releases are not signed yet, which is why Windows shows the *"Windows protected your PC"* notice the first time. Signing has been applied for: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-- **Build:** the download is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
+- **Build:** each download (the Setup program and the zip) is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
 - **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
-- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC. Separately, if you add Sundial to an AI app yourself (see [Connect an AI app](#connect-an-ai-app-mcp)), that app can read your usage from it.
 
 ## License
 

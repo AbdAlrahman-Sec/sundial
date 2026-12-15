@@ -177,7 +177,10 @@
                       <TextBlock Text="{Binding App}" FontWeight="Medium" />
                       <TextBlock Classes="muted" Text="{Binding Verdict}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding When}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Fps}" FontFeatures="tnum" HorizontalAlignment="Right" IsVisible="{Binding Fps, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <TextBlock Classes="muted" Text="{Binding When}" HorizontalAlignment="Right" />
+                    </StackPanel>
                   </Grid>
                 </Button>
               </DataTemplate>

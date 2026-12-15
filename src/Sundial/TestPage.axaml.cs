@@ -14,7 +14,7 @@ namespace Sundial.App;
 public sealed record TestApp(int Pid, string Name, string Title, Bitmap? Icon, string Mono, bool Chosen);
 public sealed record TestStat(string Label, string Value, string Sub = "");
 public sealed record TestFinding(string Title, string Detail, Geometry Icon, IBrush Color, Thickness Separator);
-public sealed record TestRow(string File, string App, string Verdict, string When, bool Shown);
+public sealed record TestRow(string File, string App, string Verdict, string When, bool Shown, string Fps = "");
 public sealed record TestView(bool Picking, List<TestApp> Apps, bool HasApps, bool CanStart, string? Problem,
     bool Running, string RunTitle, string Left, List<TestStat> Live,
     bool HasResult, string ResultTitle, string Verdict, string? FpsNote, List<TestStat> Stats, List<TestFinding> Findings,
@@ -62,6 +62,10 @@ public partial class TestPage : UserControl
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => Tick());
     }
 
+    // A test's frame rate, and how it moved since that app's test before: "72 fps · up 8".
+    public static string FpsNote(double? fps, double? before) => fps is not { } f ? ""
+        : $"{f:0} fps" + (before is not { } b ? "" : Math.Round(f) - Math.Round(b) is var d && d > 0 ? $" · up {d:0}" : d < 0 ? $" · down {-d:0}" : " · same as before");
+
     public void Load()
     {
         // A test still writing (the dashboard may have been closed and opened again meanwhile).
@@ -80,9 +84,11 @@ public partial class TestPage : UserControl
         var apps = picking ? OpenApps(_pid) : [];
         if (_pid != null && apps.All(a => a.Pid != _pid)) _pid = null; // closed meanwhile
 
-        var history = !Directory.Exists(Dir) ? [] : Directory.GetFiles(Dir, "*.json").OrderByDescending(f => f).Take(10)
-            .Select(TestRun.Read).OfType<TestRun>().Where(t => t.Done)
-            .Select(t => new TestRow(t.File, t.App, t.Verdict, $"{Ui.DayName(t.When.Date)}, {t.When:HH:mm}", t.File == _shown)).ToList();
+        // The last 10 are listed; a few more are read so each can be set against the same app's test before it.
+        var past = !Directory.Exists(Dir) ? [] : Directory.GetFiles(Dir, "*.json").OrderByDescending(f => f).Take(30)
+            .Select(TestRun.Read).OfType<TestRun>().Where(t => t.Done).ToList();
+        var history = past.Take(10).Select((t, i) => new TestRow(t.File, t.App, t.Verdict, $"{Ui.DayName(t.When.Date)}, {t.When:HH:mm}", t.File == _shown,
+            FpsNote(t.Fps, past.Skip(i + 1).FirstOrDefault(p => p.App == t.App && p.Fps != null)?.Fps))).ToList();
 
         string runTitle = "", left = "";
         var live = new List<TestStat>();
