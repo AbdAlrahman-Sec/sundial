@@ -151,7 +151,22 @@
           </Border>
           </StackPanel>
         </Border>
-        <TextBlock x:Name="Version" Classes="muted" Margin="4,10,0,0" />
+      </StackPanel>
+
+      <!-- About -->
+      <StackPanel>
+        <TextBlock Classes="h2" Text="About" />
+        <Border Classes="group" Padding="16,0">
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="VersionText" Classes="title" />
+                <TextBlock x:Name="UpdateText" Classes="muted" TextWrapping="Wrap" Text="Sundial asks GitHub for the latest version only when you press the button." />
+              </StackPanel>
+              <Button x:Name="UpdateButton" Grid.Column="2" Classes="flat" Content="Check for updates" Padding="14,0" Click="OnUpdate" />
+            </Grid>
+          </Border>
+        </Border>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

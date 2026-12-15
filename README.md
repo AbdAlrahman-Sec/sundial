@@ -18,7 +18,7 @@ For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside
 
 Two things ask for admin permission, because Windows only tells admin programs: the **Test** page, to count a game's frame rate, and **Show speeds** on the **Network** page, to see how much each app downloads and uploads. Say no and everything else still works.
 
-**Update:** quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
+**Update:** **Settings → Check for updates** tells you when there is a newer version (it asks GitHub only when you press it). To install one, quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
 
 **Uninstall:** turn off **Open at sign-in**, quit Sundial, then delete its folder. To remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. To remove your data too, delete `%LOCALAPPDATA%\Sundial`.
 
@@ -59,7 +59,7 @@ The pictures show made-up data.
 - **History:** every alert Sundial has sent, grouped by day and filterable by kind. Click one to jump to its setting.
 - **Settings:** turn each alert on or off, change the numbers that set it off, how it shows and how often it may repeat (see below).
 
-**Settings** (bottom of the sidebar): open at sign-in, how long without input counts as away, the stats overlay, theme, and where the data lives.
+**Settings** (bottom of the sidebar): open at sign-in, how long without input counts as away, the stats overlay, theme, where the data lives, and a check for updates.
 
 ## Stats overlay
 
@@ -136,7 +136,7 @@ Releases are not signed yet, which is why Windows shows the *"Windows protected 
 
 - **Build:** the download is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
 - **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
-- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The one feature that does is the **Network** page's connection check, which runs only when you click it and talks to Cloudflare's public speed test.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC.
 
 ## License
 

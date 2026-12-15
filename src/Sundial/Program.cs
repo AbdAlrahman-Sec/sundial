@@ -120,6 +120,12 @@ internal static class SelfTest
         var speeds = Net.Speeds("1000 7:1250000:125000 4294967295:125000:0 junk");
         ok &= speeds.Count == 2 && speeds[7] == (10, 1) && speeds[4] == (1, 0) && Net.Speeds("").Count == 0;
 
+        // Update check: only a release that is newer counts, and 0.10 is newer than 0.9.
+        Version? New(string address, string mine) => SettingsPage.Newer(address, Version.Parse(mine));
+        ok &= New("https://github.com/x/y/releases/tag/v0.6.0", "0.5.0.0") == new Version(0, 6, 0) && New("https://github.com/x/y/releases/tag/v0.10.0", "0.9.0.0") != null
+              && New("https://github.com/x/y/releases/tag/v0.5.0", "0.5.0.0") == null && New("https://github.com/x/y/releases/tag/v0.4.0", "0.5.0.0") == null
+              && New("https://github.com/x/y/releases", "0.5.0.0") == null && New("https://github.com/x/y/releases/tag/vnext", "0.5.0.0") == null;
+
         // System history: 5-minute averages, peak with its time; GPU missing on some samples doesn't drag the average down.
         var d0 = new DateTime(2026, 3, 10);
         var sys = Data.SummarizeSystem(d0, [(d0.AddHours(9), 0.2, 0.5, null), (d0.AddHours(9).AddSeconds(30), 0.4, 0.5, 0.3), (d0.AddHours(14), 0.9, 0.7, 0.1)]);

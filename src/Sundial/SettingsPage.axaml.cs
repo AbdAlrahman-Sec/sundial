@@ -14,12 +14,15 @@ public partial class SettingsPage : UserControl
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static string AgentExe => Path.Combine(AppContext.BaseDirectory, "Sundial.Agent.exe");
     bool _loading;
+    const string Latest = "https://github.com/AbdAlrahman-Sec/sundial/releases/latest";
+    static readonly Version Mine = typeof(SettingsPage).Assembly.GetName().Version!;
+    bool _newer;
 
     public SettingsPage()
     {
         InitializeComponent();
         DataPath.Text = Data.Dir;
-        Version.Text = $"Sundial {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
+        VersionText.Text = $"Sundial {Mine.ToString(3)}";
     }
 
     public void Load()
@@ -118,6 +121,37 @@ public partial class SettingsPage : UserControl
     }
 
     void OnFolder(object? sender, RoutedEventArgs e) => Process.Start("explorer.exe", Data.Dir)?.Dispose();
+
+    // The address GitHub sends "latest" on to ends in the newest release's tag, like .../releases/tag/v0.5.0.
+    // The version there if it is newer than this one; null if not, or if the address isn't a release's.
+    public static Version? Newer(string? address, Version mine) =>
+        address?.Split("/releases/tag/v") is [_, var tag] && Version.TryParse(tag, out var v) && v.Build >= 0
+            && new Version(v.Major, v.Minor, v.Build) > new Version(mine.Major, mine.Minor, mine.Build) ? v : null;
+
+    // Only on a click: nothing here runs on its own. A second click, once a newer version is known, opens its page.
+    async void OnUpdate(object? sender, RoutedEventArgs e)
+    {
+        if (_newer) { Process.Start(new ProcessStartInfo(Latest) { UseShellExecute = true })?.Dispose(); return; }
+        UpdateButton.IsEnabled = false;
+        UpdateText.Text = "Checking…";
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Sundial");
+            using var reply = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, Latest));
+            var address = reply.RequestMessage?.RequestUri?.AbsoluteUri;
+            if (!reply.IsSuccessStatusCode || address?.Contains("/releases/tag/v") != true) UpdateText.Text = "GitHub didn't answer as expected. Try again later.";
+            else if (Newer(address, Mine) is { } v)
+            {
+                _newer = true;
+                UpdateText.Text = $"Version {v.ToString(3)} is available. Your data is kept when you update.";
+                UpdateButton.Content = "Open download page";
+            }
+            else UpdateText.Text = "You have the latest version.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { UpdateText.Text = "Couldn't reach GitHub. Check your connection and try again."; }
+        UpdateButton.IsEnabled = true;
+    }
 
     internal static bool Save(string key, string value)
     {

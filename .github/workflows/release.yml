@@ -22,8 +22,10 @@ jobs:
       - name: Publish
         shell: pwsh
         run: |
+          # A release takes its version from its tag (v0.5.0 -> 0.5.0), so the app's update check compares the right number.
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { "-p:Version=$($env:GITHUB_REF_NAME.TrimStart('v'))" }
           foreach ($p in 'Sundial.Agent', 'Sundial') {
-            dotnet publish src/$p -c Release -r win-x64 --self-contained -o pub/Sundial
+            dotnet publish src/$p -c Release -r win-x64 --self-contained -o pub/Sundial $v
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Self-tests
