@@ -163,6 +163,7 @@ internal static class SelfTest
             var stamps = Enumerable.Range(0, 601).Select(i => i * 166_667L).ToList(); // 60 fps for 10 s
             stamps.Add(stamps[^1] + 1_000_000); // one 100 ms hitch
             Check(BenchRule.Fps(stamps) is ({ } fp, { } onePct) && Math.Abs(fp - 59.4) < 0.5 && Math.Abs(onePct - 60) < 1 && BenchRule.Fps([1, 2]) == (null, null), "fps from frame times");
+            Check(BenchRule.LastSecond(stamps, stamps.Max() + 5_000_000) is 55 && BenchRule.LastSecond(stamps, stamps.Max() + 40_000_000) == 0 && BenchRule.LastSecond([], 0) == null, "fps of the latest second");
             // Network meter: process, size, remote and own address; home traffic doesn't count.
             byte[] Net(byte[] remote, byte[] own) => [7, 0, 0, 0, 0xDC, 5, 0, 0, .. remote, .. own, 0, 0, 0, 0];
             byte[] own4 = [192, 168, 1, 5], own6 = [0x20, 1, .. new byte[14]];

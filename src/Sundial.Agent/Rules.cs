@@ -302,6 +302,15 @@ public sealed record BenchFinding(string Level, string Title, string Detail); //
 public static class BenchRule
 {
     // Average FPS and the "1% low" (the FPS of the slowest 1% of frames) from frame timestamps in 100 ns units.
+    // Frames in the latest second that has arrived. Windows hands frame events over in batches, so counting arrivals each second jumps around.
+    // Null until the first frames arrive, zero once nothing has arrived for three seconds: the app stopped drawing.
+    public static int? LastSecond(List<long> stamps, long now)
+    {
+        if (stamps.Count == 0) return null;
+        long last = stamps.Max();
+        return now - last > 30_000_000 ? 0 : stamps.Count(s => s > last - 10_000_000);
+    }
+
     public static (double? Fps, double? Low) Fps(List<long> stamps)
     {
         if (stamps.Count < 10) return (null, null);

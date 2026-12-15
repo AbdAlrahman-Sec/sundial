@@ -59,7 +59,7 @@ public static partial class Bench
             double? cpuT = t.Where(x => x.Kind == "cpu").Select(x => (double?)x.Celsius).Max();
             double? gpuT = t.Where(x => x.Kind == "gpu").Select(x => (double?)x.Celsius).Max();
             int? count = null;
-            if (frames != null) { var f = frames.Take(); allFrames.AddRange(f); count = f.Count; }
+            if (frames != null) { allFrames.AddRange(frames.Take()); count = BenchRule.LastSecond(allFrames, DateTime.UtcNow.ToFileTimeUtc()); }
 
             samples.Add(new BenchSample(i, sys.Cpu(), Math.Clamp(core, 0, 1), cpuPerf, Math.Clamp(appCpu, 0, 1), gpu,
                 gpu == null ? null : Math.Clamp(byPid.GetValueOrDefault(pid), 0, 1), used, total, target.WorkingSet64 / (1024d * 1024 * 1024), cpuT, gpuT, count));
