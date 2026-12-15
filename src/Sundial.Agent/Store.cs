@@ -521,6 +521,16 @@ public sealed class Store : IDisposable
         Exec("INSERT INTO alerts (time_ms, kind, title, detail) VALUES ($t, $k, $ti, $d)",
             ("$t", Ms(DateTime.UtcNow)), ("$k", kind), ("$ti", title), ("$d", detail));
 
+    // Alerts sent since then, oldest first: the repeat limits pick up where they were after a restart.
+    public List<(string Kind, string Title, DateTime Utc)> AlertsSince(DateTime utc)
+    {
+        var list = new List<(string, string, DateTime)>();
+        using var c = Cmd("SELECT kind, title, time_ms FROM alerts WHERE time_ms >= $t ORDER BY time_ms", [("$t", Ms(utc))]);
+        using var r = c.ExecuteReader();
+        while (r.Read()) list.Add((r.GetString(0), r.GetString(1), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2)).UtcDateTime));
+        return list;
+    }
+
     // Custom alerts from the Limits page; read once a minute.
     public List<Rule> LoadRules()
     {

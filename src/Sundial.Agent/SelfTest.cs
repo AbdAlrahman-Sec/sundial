@@ -88,6 +88,9 @@ internal static class SelfTest
                 st.SaveTemps(o0, [("gpu", "RTX", 50), ("drive", "SSD", 41)]);
                 st.SaveTemps(o0, [("gpu", "RTX", 51)]); // same moment again: replaced, not doubled
                 Check(st.TempCount() == 2, "temperatures");
+                st.AddAlert("cpu", "Busy", "x");
+                Check(st.AlertsSince(DateTime.UtcNow.AddMinutes(-1)) is [("cpu", "Busy", var sent)] && DateTime.UtcNow - sent < TimeSpan.FromMinutes(1)
+                      && st.AlertsSince(DateTime.UtcNow.AddMinutes(1)).Count == 0, "alerts since");
                 st.SaveProgramHour(o0, [("zen.exe", 0.1, 500L << 20), ("tiny.exe", 0, 1L << 20)]);
                 st.SaveProgramHour(o0.AddSeconds(30), [("ZEN.exe", 0.3, 700L << 20), ("game.exe", 0, 1L << 20)],
                     new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { ["zen.exe"] = 0.05, ["game.exe"] = 0.6 });

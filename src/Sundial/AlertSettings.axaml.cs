@@ -16,6 +16,8 @@ public partial class AlertSettings : UserControl
             ("limit", "App limits", "Before an app reaches its daily limit, when it does, then every 30 minutes over."),
             ("day", "High screen time", "Today's screen time runs well over your own 7-day average. Once a day."),
             ("review", "Weekly review", "On the first day of the week: last week's screen time against the week before."),
+            ("focus", "Focus sessions", "When a focus session ends, with how many distractions it kept away."),
+            ("goal", "Goals", "When you reach one of your daily goals. Once a day per goal."),
         ]),
         ("Performance", [
             ("cpu", "Busy in the background", "An app you're not using keeps the processor busy."),

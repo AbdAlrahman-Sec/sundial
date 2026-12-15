@@ -116,6 +116,7 @@ internal static unsafe class Program
         Directory.CreateDirectory(iconDir);
         _store = new Store(Path.Combine(_dataDir, "sundial.db"), p => Icons.Describe(p, iconDir));
         _watch = new ResourceWatch(_store.LoadBaselines());
+        foreach (var (kind, title, at) in _store.AlertsSince(DateTime.UtcNow.AddDays(-1))) _lastShown[RepeatKey(kind, title)] = at; // a day: the longest repeat limit
         _limited = _store.LimitedPaths();
         _categoryLimits = _store.CategoryLimits();
         _goals = _store.Goals();
@@ -545,14 +546,16 @@ internal static unsafe class Program
         catch (SqliteException e) { Log(e); }
     }
 
+    // What counts as the same alert for a repeat limit: numbers aside, so "3 days" and "4 days" match.
+    static string RepeatKey(string kind, string title) => kind + ":" + string.Concat(title.Where(c => !char.IsDigit(c)));
+
     static bool Notify(Alert a, bool save = true, bool toast = true)
     {
         if (save && _settings.GetValueOrDefault("alert." + a.Kind) == "0") return false; // turned off in Settings
         if (save && AlertConfig.Repeat(_settings, a.Kind) is > 0 and var every)
         {
-            // The same thing again (numbers aside, so "3 days" and "4 days" match) within the user's repeat limit: skip it entirely.
-            // shortcut: kept in memory, so a restart of the agent allows one repeat early; persist it if that ever matters.
-            var key = a.Kind + ":" + string.Concat(a.Title.Where(c => !char.IsDigit(c)));
+            // The same thing again within the user's repeat limit: skip it entirely.
+            var key = RepeatKey(a.Kind, a.Title);
             if (_lastShown.TryGetValue(key, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(every)) return false;
             _lastShown[key] = DateTime.UtcNow;
         }

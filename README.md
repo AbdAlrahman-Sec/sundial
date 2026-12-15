@@ -69,6 +69,8 @@ Sundial sends real Windows notifications. They stay in the notification center, 
 | Habits | App limits | 5 minutes before a daily limit, when you reach it, then every 30 minutes over |
 | | High screen time | Today runs 50% over your 7-day average, and at least an hour more. Once a day |
 | | Weekly review | First day of the week: last week's screen time against the week before |
+| | Focus sessions | A focus session ends |
+| | Goals | You reach a daily goal. Once a day per goal |
 | Performance | Busy in the background | An app you're not using holds 20% of the CPU for 10 minutes |
 | | Heavy disk activity | An app you're not using reads and writes 30 MB/s for 10 minutes |
 | | Unusual memory use | An app uses 3× its usual memory and over 1 GB, or the PC's memory is 90% full |
