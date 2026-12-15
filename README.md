@@ -1,6 +1,6 @@
 # Sundial
 
-A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, a stats overlay for games, and alerts when something on your PC needs a look. Everything stays on your machine.
+A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, a stats overlay for games, an internet check, and alerts when something on your PC needs a look. Everything stays on your machine.
 
 ## Install
 
@@ -12,7 +12,7 @@ For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside
 4. A Sundial icon appears by the clock (it may be under the **^** arrow). Click it to open the dashboard.
 5. In **Settings**, turn on **Open at sign-in** so Sundial starts with Windows.
 
-The **Test** page asks for admin permission to count a game's frame rate. Say no and the test still runs, without FPS.
+Two things ask for admin permission, because Windows only tells admin programs: the **Test** page, to count a game's frame rate, and **Show speeds** on the **Network** page, to see how much each app downloads and uploads. Say no and everything else still works.
 
 **Update:** quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept.
 
@@ -41,6 +41,7 @@ Left-click the tray icon to open the dashboard, right-click for the popup (today
 **This PC**
 - **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work).
 - **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back.
+- **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
 
 **Alerts**
 - **History:** every alert Sundial has sent, grouped by day and filterable by kind. Click one to jump to its setting.
