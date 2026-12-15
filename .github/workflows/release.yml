@@ -1,8 +1,9 @@
 name: Release build
 
 # Builds the download on GitHub's own machines, straight from this repository,
-# so anyone can check that Sundial.zip matches the source (and a code signature can vouch for it).
-# shortcut: builds and tests only; add the signing step and attach the zip to the release once a certificate is granted.
+# so anyone can check that the downloads match the source (and a code signature can vouch for them).
+# The artifact holds the Sundial folder (zipped for the release) and Sundial-Setup.exe.
+# shortcut: builds and tests only; add the signing step and attach the files to the release once a certificate is granted.
 on:
   push:
     tags: ['v*']
@@ -23,9 +24,10 @@ jobs:
         shell: pwsh
         run: |
           # A release takes its version from its tag (v0.5.0 -> 0.5.0), so the app's update check compares the right number.
-          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { "-p:Version=$($env:GITHUB_REF_NAME.TrimStart('v'))" }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version }
+          "VERSION=$version" >> $env:GITHUB_ENV
           foreach ($p in 'Sundial.Agent', 'Sundial') {
-            dotnet publish src/$p -c Release -r win-x64 --self-contained -o pub/Sundial $v
+            dotnet publish src/$p -c Release -r win-x64 --self-contained -o pub/Sundial "-p:Version=$version"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Self-tests
@@ -36,6 +38,36 @@ jobs:
             $p = Start-Process "pub/Sundial/$exe.exe" '--selftest' -Wait -PassThru
             if ($p.ExitCode) { throw "$exe self-test failed with exit code $($p.ExitCode)" }
           }
+      - name: Installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$env:VERSION" setup\sundial.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Installer test
+        shell: pwsh
+        run: |
+          # On this clean machine: install, update while Sundial runs, then uninstall. Each must leave things as a user expects.
+          $dir = "$env:LOCALAPPDATA\Programs\Sundial"
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          function Check($ok, $what) { if ($ok) { "ok: $what" } else { throw "FAILED: $what" } }
+          function Wait($sec, [scriptblock]$until) { for ($i = 0; $i -lt $sec * 2 -and -not (& $until); $i++) { Start-Sleep -Milliseconds 500 }; [bool](& $until) }
+          function Running($name) { [bool](Get-Process $name -ErrorAction SilentlyContinue) }
+          foreach ($round in 'install', 'update while running') {
+            # WaitForExit, not -Wait: -Wait would also wait for Sundial, which Setup starts and leaves running.
+            $p = Start-Process pub\Sundial-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru; $p.WaitForExit()
+            Check ($p.ExitCode -eq 0) "${round}: Setup finished"
+            Check ((Get-Item "$dir\Sundial.exe").VersionInfo.ProductVersion -like "$env:VERSION*") "${round}: version $env:VERSION is in place"
+            Check (Wait 20 { Running Sundial.Agent }) "${round}: Sundial is running"
+            if ($round -eq 'install') { Check (Wait 30 { Running Sundial }) "first start: the dashboard opened with its welcome" }
+          }
+          Check ((Get-ItemProperty $run).Sundial -eq "`"$dir\Sundial.Agent.exe`"") 'it starts at sign-in'
+          Check (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Sundial.lnk") 'it is in the Start menu'
+          Check (Test-Path "$env:LOCALAPPDATA\Sundial\sundial.db") 'it keeps its data outside the program folder'
+          Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          Check (Wait 60 { -not (Test-Path $dir) }) 'uninstall: the program folder is gone'
+          Check (-not (Running Sundial.Agent) -and -not (Running Sundial)) 'uninstall: Sundial stopped'
+          Check ($null -eq (Get-ItemProperty $run).Sundial) 'uninstall: it no longer starts at sign-in'
+          Check (Test-Path "$env:LOCALAPPDATA\Sundial\sundial.db") 'uninstall: the data is kept'
       - uses: actions/upload-artifact@v7
         with:
           name: Sundial
