@@ -14,7 +14,7 @@ internal static partial class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
-        if (args.Contains("--mcp")) return Mcp.Run(); // an AI app's connection, see Mcp: answers on stdout, no window
+        if (args.Contains("--mcp")) return Mcp.Run(args.Contains("--allow-changes")); // an AI app's connection, see Mcp: answers on stdout, no window
         StartWithPopup = args.Contains("--popup");
         StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
 
@@ -130,6 +130,16 @@ internal static class SelfTest
               && Rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_everything"}}""").Contains("\"isError\":true")
               && Rpc("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screen_time","arguments":{"days":500}}}""").Contains("\"isError\":true")
               && Rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/list"}""").Contains("-32601") && Rpc("not json").Contains("-32700");
+        // Change tools exist only when allowed, and refuse what they can't make sense of before touching anything.
+        string Chg(string line) => Mcp.Answer(line, changes: true) ?? "";
+        const string limit = """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"set_limit","arguments":""";
+        ok &= !Rpc("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""").Contains("set_limit") && Rpc(limit + """{"app":"x","minutes_a_day":30}}}""").Contains("no tool named set_limit")
+              && Chg("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""") is var all && all.Contains("\"name\":\"set_limit\"") && all.Contains("\"name\":\"focus_session\"") && all.Contains("\"readOnlyHint\":false")
+              && Chg(limit + """{"app":"x","minutes_a_day":5000}}}""").Contains("from 0 to 1440") && Chg(limit + """{"app":"x","category":"y","minutes_a_day":30}}}""").Contains("not both")
+              && Chg(limit + """{"minutes_a_day":30}}}""").Contains("not both");
+        string[] names = ["Code Editor", "Code", "Chat", "Racing Game"];
+        string Bad(string wanted) { try { return Mcp.Pick(names, wanted, "app"); } catch (ArgumentException e) { return "! " + e.Message; } }
+        ok &= Mcp.Pick(names, "code", "app") == "Code" && Mcp.Pick(names, "racing", "app") == "Racing Game" && Bad("c").StartsWith("! Several") && Bad("Paint").StartsWith("! There is no app");
         var d1 = new DateTime(2026, 3, 10);
         ok &= Mcp.Range(null, d1) == (d1, 1)
               && Mcp.Range(System.Text.Json.Nodes.JsonNode.Parse("""{"from":"2026-03-01","days":7}""")!.AsObject(), d1) == (new DateTime(2026, 3, 1), 7);

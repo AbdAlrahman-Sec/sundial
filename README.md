@@ -126,9 +126,19 @@ With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundia
 | `alerts` | The alerts Sundial showed you |
 | `habits` | Your limits, your goals with the last 7 days, and recent focus sessions |
 
-- **It only reads.** It cannot change a limit, a setting or any data.
+- **It only reads, unless you say otherwise.** Connected as above, it cannot change a limit, a setting or any data.
 - **It runs only while the AI app keeps it open**, shows no window, and makes no internet connection of its own.
 - **What the AI app reads leaves your PC:** it goes to whoever runs that AI. That is app and website names with their times, never page titles or addresses, which Sundial doesn't keep.
+
+**Letting it change things.** Add `--allow-changes` after `--mcp` (in the settings file: `"args": ["--mcp", "--allow-changes"]`) and the AI app can also do these, so you can say "limit Chat to 45 minutes a day" or "start a 25-minute focus session without Chat":
+
+| It can change | What that is |
+|---|---|
+| `set_limit` | Set, change or remove the daily limit of an app or a category, with or without blocking |
+| `set_goal` | Set, change or remove a daily goal |
+| `focus_session` | Start a focus session, or end the running one |
+
+That is all it can change: it cannot delete your data or touch settings. Removing or raising a limit lifts its block, as it does when you do it yourself. Everything it does shows in the dashboard, where you can undo it. Most AI apps also ask you before each change.
 
 ## How it is built
 
