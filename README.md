@@ -120,7 +120,7 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 
 ## Code signing policy
 
-Releases are not signed yet, which is why Windows shows the *"Windows protected your PC"* notice the first time. Free signing for open-source projects is being set up.
+Releases are not signed yet, which is why Windows shows the *"Windows protected your PC"* notice the first time. Signing has been applied for: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - **Build:** the download is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
 - **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
