@@ -2,7 +2,9 @@
 
 A light Windows app that shows where your time and your PC's resources go: hours per app, a day at a glance, live CPU, memory and GPU, a stats overlay for games, an internet check, and alerts when something on your PC needs a look. Everything stays on your machine.
 
-<p align="center"><img src="docs/promo.webp" width="640" alt="A short animation: Sundial shows where the day went, holds a time limit, blocks distractions during focus, watches the PC and sends an alert when something is wrong"></p>
+https://github.com/user-attachments/assets/e6053dad-5b6c-4209-9e2e-b1af70ac21cb
+
+Sundial in 83 seconds, with made-up data. There is a narrator, and the player starts muted: turn the sound on.
 
 ![The Day page: screen time by hour, a timeline of the day, goals and projects](docs/day.png)
 
