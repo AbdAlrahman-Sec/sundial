@@ -15,6 +15,9 @@ public sealed record TempRow(string Name, string Kind, string Value, IBrush? Val
 public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty,
     List<TempRow> Temps, bool HasTemps, bool NoCpuTemp);
 
+public sealed record SlowRow(string Title, string Detail, Geometry Icon, IBrush Color, Thickness Separator, string Name, string Exe, bool CanQuit);
+public sealed record SlowView(bool Running, string Caption, string Headline, string Note, bool HasResult, List<TestStat> Stats, List<SlowRow> Findings);
+
 // The machine and every program on it: CPU, memory and GPU over today or the last 7 days, from the agent's samples.
 public partial class SystemPage : UserControl
 {
@@ -25,6 +28,7 @@ public partial class SystemPage : UserControl
     {
         InitializeComponent();
         Mark();
+        ShowSlow(null);
     }
 
     public void Load()
@@ -86,6 +90,46 @@ public partial class SystemPage : UserControl
             temps, temps.Count > 0, !temps.Any(t => t.Kind.StartsWith("Processor")));
     }
 
+    bool _checking;
+
+    async void OnSlow(object? sender, RoutedEventArgs e) => await CheckSlow();
+
+    async Task CheckSlow()
+    {
+        if (_checking) return;
+        _checking = true;
+        SlowCard.DataContext = new SlowView(true, "CHECKING", "Watching your PC for a few seconds", "Leave the slow app open, so Sundial can catch it.", false, [], []);
+        SlowCheck? result = null;
+        string? problem = null;
+        try { result = await Slow.RunAsync(); }
+        catch (Exception x) { problem = $"The check stopped: {x.Message}"; } // called from async void: an escaped exception would close the app
+        _checking = false;
+        ShowSlow(result, problem);
+    }
+
+    void ShowSlow(SlowCheck? c, string? problem = null)
+    {
+        if (c == null)
+        {
+            SlowCard.DataContext = new SlowView(false, "CHECK", "Is your PC slow right now?",
+                problem ?? "Watches the processor, memory, disk, graphics card and heat for a few seconds, then says what is holding it back.", false, [], []);
+            return;
+        }
+        var (verdict, found) = Slow.Judge(c);
+        string Top(Func<SlowApp, double> by, double least) => c.Apps.MaxBy(by) is { } a && by(a) >= least ? $"most: {a.Name}" : "nothing heavy";
+        List<TestStat> stats = [
+            new("PROCESSOR", $"{c.Cpu * 100:0}%", Top(a => a.Cpu, 0.05)),
+            new("MEMORY", $"{c.MemUsed / c.MemTotal * 100:0}%", $"{c.MemUsed:0.0} of {c.MemTotal:0} GB"),
+            new("DISK", c.DiskBusy is { } d ? $"{d * 100:0}%" : "–", c.DiskBusy == null ? "can't be read" : "of the time busy"),
+            new("GRAPHICS CARD", c.Gpu is { } g ? $"{g * 100:0}%" : "–", c.Gpu == null ? "can't be read" : Top(a => a.Gpu, 0.05)),
+        ];
+        var running = Quit.Running();
+        SlowCard.DataContext = new SlowView(false, $"CHECKED AT {DateTime.Now:HH:mm}", verdict, "This is what Sundial saw in those few seconds. Check again whenever it feels slow.", true, stats,
+            found.Select((f, i) => new SlowRow(f.Title, f.Detail, TestPage.Icon(f.Level), TestPage.Color(this, f.Level), new Thickness(0, i == 0 ? 0 : 0.5, 0, 0),
+                f.App?.Name ?? "", f.App?.Exe ?? "",
+                f.App is { IsWindows: false } a && !NeverQuit.Contains(a.Exe) && running.Contains(Path.GetFileNameWithoutExtension(a.Exe)))).ToList());
+    }
+
     // Sundial itself and the Windows shell are never offered: quitting them breaks the tray or the desktop.
     static readonly HashSet<string> NeverQuit = new(StringComparer.OrdinalIgnoreCase) { "Sundial.exe", "Sundial.Agent.exe", "explorer.exe" };
 
@@ -93,7 +137,15 @@ public partial class SystemPage : UserControl
     // Only if it is still running after that does force quit end it outright.
     void OnQuit(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: SysRow row } button) return;
+        if (sender is not Button button) return;
+        (string Name, string Exe) row;
+        switch (button.DataContext)
+        {
+            case SysRow s: row = (s.Name, s.Exe); break;
+            case SlowRow s: row = (s.Name, s.Exe); break;
+            default: return;
+        }
+        bool fromCheck = button.DataContext is SlowRow;
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         var panel = new StackPanel { Width = 280, Spacing = 10 };
         flyout.Content = panel;
@@ -116,7 +168,12 @@ public partial class SystemPage : UserControl
             panel.Children.Add(buttons);
         }
 
-        void Done() { flyout.Hide(); Load(); }
+        void Done()
+        {
+            flyout.Hide();
+            Load();
+            if (fromCheck) _ = CheckSlow(); // the answer named a program that is gone now
+        }
 
         async Task Force()
         {

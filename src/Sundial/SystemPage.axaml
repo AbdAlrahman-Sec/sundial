@@ -31,6 +31,59 @@
         </Border>
       </Grid>
 
+      <!-- Why is my PC slow? Runs only on a click -->
+      <StackPanel x:Name="SlowCard" x:DataType="local:SlowView" Spacing="12">
+        <Border Classes="group" Padding="24,20">
+          <Grid ColumnDefinitions="*,16,Auto">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="caption" Text="{Binding Caption}" />
+              <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="Bold" LetterSpacing="-0.4" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="primary" Content="Find out why" Padding="20,0" VerticalAlignment="Center"
+                    Click="OnSlow" IsEnabled="{Binding !Running}" />
+          </Grid>
+        </Border>
+        <StackPanel IsVisible="{Binding HasResult}" Spacing="12">
+          <ItemsControl ItemsSource="{Binding Stats}" Margin="-6,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TestStat">
+                <Border Classes="group" Padding="18,14" Margin="6">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="caption" Text="{Binding Label}" />
+                    <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="Bold" LetterSpacing="-0.5" FontFeatures="tnum" />
+                    <TextBlock Classes="muted" Text="{Binding Sub}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Classes="group" Padding="16,0">
+            <ItemsControl ItemsSource="{Binding Findings}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:SlowRow">
+                  <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                    <Grid ColumnDefinitions="20,12,*,12,Auto">
+                      <Path Data="{Binding Icon}" Stroke="{Binding Color}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                            Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Text="{Binding Title}" FontWeight="Medium" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="4" Classes="flat" VerticalAlignment="Center" Click="OnQuit"
+                              Content="{Binding Name, StringFormat='Quit {0}'}" IsVisible="{Binding CanQuit}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+
       <!-- The machine over the period -->
       <Border Classes="group" Padding="0,16">
         <ItemsControl ItemsSource="{Binding Facts}">

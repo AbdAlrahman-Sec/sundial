@@ -53,7 +53,7 @@ The pictures show made-up data.
 - **Blocks:** apps that are blocked once their limit is reached.
 
 **This PC**
-- **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work).
+- **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work). **Find out why** answers "why is my PC slow?": it watches the processor, memory, disk, graphics card and heat for 8 seconds, looks for apps that stopped responding, and names what is holding the PC back, with a button to quit it.
 - **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back. Past tests show each one's frame rate and how it moved since that app's test before.
 - **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading, and how much data it has moved since you turned that on. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
 

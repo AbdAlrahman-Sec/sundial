@@ -120,6 +120,19 @@ internal static class SelfTest
               && V(good with { Internet = null, Down = null }) == "Your router works, but the internet doesn't"
               && V(good with { Down = null, Up = null }) == "Your connection is steady"
               && Net.Stats([10, 20, 12], 4) == new PingStats(12, 9, 0.25));
+        // Why is it slow: blames the right part, names the program behind it, and stays quiet about a PC that is fine.
+        var chat = new SlowApp("Chat", "chat.exe", false, 0.05, 6L << 30, 0, 0.01);
+        var calm = new SlowCheck(0.1, 1.2, 8, 16, 0.05, 0.1, [chat], [], 60, 60, false, 200L << 30, 500L << 30, TimeSpan.FromDays(1));
+        string S(SlowCheck c) => Slow.Judge(c).Verdict;
+        const string fine = "Nothing is slowing your PC down right now";
+        Check(S(calm) == fine && S(calm with { MemUsed = 15 }) == "Your memory is almost full"
+              && S(calm with { Cpu = 0.95 }) == "Your processor is working flat out"
+              && S(calm with { Cpu = 0.95, Speed = 0.4 }) == "Your processor is running below its normal speed" && S(calm with { Speed = 0.4 }) == fine
+              && S(calm with { DiskBusy = 0.97 }) == "Your disk can't keep up" && S(calm with { Gpu = 0.98 }) == "Your graphics card is working flat out"
+              && S(calm with { Cpu = 0.95, Hung = [chat] }) == "Chat isn't responding" && S(calm with { CpuTemp = 96 }) == "Your PC is running hot"
+              && S(calm with { SysFree = 5L << 30 }) == "Your Windows drive is almost full" && S(calm with { Saver = true }) == "Battery saver is on"
+              && S(calm with { Up = TimeSpan.FromDays(30) }) == fine && S(calm with { DiskBusy = null, Gpu = null, Speed = null, CpuTemp = null, GpuTemp = null }) == fine
+              && Slow.Judge(calm with { MemUsed = 15 }).Findings[0] is { App: { Name: "Chat" }, Detail: var why } && why.Contains("6.0 GB"));
         bool Out(string a) => Address.IsOutside(System.Net.IPAddress.Parse(a).GetAddressBytes());
         Check(Out("1.1.1.1") && Out("172.32.0.5") && Out("2606:4700::1111") && Out("::ffff:1.1.1.1")
               && !Out("192.168.1.1") && !Out("172.20.0.5") && !Out("::1") && !Out("::ffff:10.0.0.1") && !Out("fe80::1") && !Out("fd00::1") && !Out("239.255.255.250"));
