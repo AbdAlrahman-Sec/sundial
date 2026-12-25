@@ -86,7 +86,7 @@
                                     Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
                     <TextBlock Grid.Column="6" Classes="num today" Classes.over="{Binding IsOver}" Text="{Binding Today}" />
                     <TextBlock Grid.Column="8" Classes="num" Text="{Binding Week}" />
-                    <local:LimitButton Grid.Column="10" Labeled="True" Category="{Binding Name}" Minutes="{Binding Limit}" HorizontalAlignment="Left" />
+                    <local:LimitButton Grid.Column="10" Labeled="True" Category="{Binding Name}" Minutes="{Binding Limit}" Varies="{Binding Varies}" HorizontalAlignment="Left" />
                     <StackPanel Grid.Column="12" Orientation="Horizontal" Spacing="4">
                       <Button Classes="icon" Click="OnEdit" ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
                         <Path Data="M10.5,2.5 L13.5,5.5 L5.5,13.5 H2.5 V10.5 Z M9,4 L12,7" Stroke="{DynamicResource Muted}"

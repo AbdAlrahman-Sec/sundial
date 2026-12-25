@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 namespace Sundial.App;
 
 public sealed record LimitRow(long Id, string Name, string Detail, bool IsOver, bool HasLimit, double Used, double Limit,
-    int? Minutes, Bitmap? Icon, string Mono, Thickness Separator);
+    int? Minutes, Bitmap? Icon, string Mono, Thickness Separator, bool Varies = false);
 public sealed record LimitsView(string Subtitle, List<LimitRow> Limits, bool HasApps, string? MoreText);
 
 // Everything the user sets up to be told about: daily app limits and their own alerts.
@@ -99,7 +99,7 @@ public partial class LimitsPage : UserControl
             bool over = a.Today > lim;
             var detail = over ? $"{Ui.Format(a.Today - lim)} over today" : $"{Ui.Format(a.Today)} today · {Ui.Format(lim - a.Today)} left";
             return new LimitRow(a.Id, a.Name, detail, over, true, a.Today.TotalMinutes / scale, lim.TotalMinutes / scale, m,
-                Ui.Icon(a.IconFile), Ui.Mono(a.Name), Sep(i));
+                Ui.Icon(a.IconFile), Ui.Mono(a.Name), Sep(i), a.LimitVaries);
         }).ToList();
         string? more = _all ? (ordered.Count > Shown ? "Show fewer" : null)
                      : ordered.Count > shown.Count ? $"Show all {ordered.Count} apps" : null;

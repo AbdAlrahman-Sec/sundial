@@ -8,7 +8,7 @@ public sealed record AlertItem(DateTime Time, string Kind, string Title, string 
 public sealed record RangeData(double[] DayMinutes, List<AppUsage> Apps, Dictionary<long, double[]> AppDays, List<SiteUsage> Sites); // AppDays: minutes per day, by app id
 // Also used for websites (no icon, no limit). Key: what a category choice is saved under.
 public sealed record AppTotal(long Id, string Name, string? IconFile, TimeSpan Today, TimeSpan Week, TimeSpan All, DateTime LastUsed, int? LimitMinutes,
-    string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default, bool IsWindows = false); // OpenToday: a window open, in front or not; IsWindows: Windows' own, never blocked
+    string Key = "", string Category = "Other", bool IsBrowser = false, TimeSpan OpenToday = default, bool IsWindows = false, bool LimitVaries = false); // OpenToday: a window open, in front or not; IsWindows: Windows' own, never blocked
 // The machine over a day, from the agent's 30 s samples. Points: 5-minute averages; peaks from the raw samples.
 public sealed record SystemDay(List<SysPoint> Points, SysSummary? Cpu, SysSummary? Mem, SysSummary? Gpu);
 public sealed record SysPoint(TimeSpan At, double Cpu, double Mem, double? Gpu); // At: since midnight
@@ -18,6 +18,9 @@ public sealed record TempSensor(string Kind, string Name, double Latest, DateTim
 // How the time was spent, not just how much: switches between apps, the longest stretch in one app, the calmest hour.
 public sealed record FocusStats(int Switches, double SwitchesPerHour, TimeSpan Longest, string? LongestApp, DateTime? LongestAt, int? BestHour);
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
+// A limit as set: Minutes a day, or AltMinutes on AltDays (a bit per weekday, see LimitPlan).
+public sealed record LimitSet(int Minutes, bool Block, int AltMinutes, int AltDays);
+public sealed record HoursSet(int From, int To, int Days, DateTime OpenUntilUtc);
 public sealed record RuleItem(long Id, string Kind, int Value, bool Enabled);
 public sealed record DayData(TimeSpan Total, double[] HourMinutes, List<AppUsage> Apps, TimeSpan? Average, List<AlertItem> Alerts,
     DateTime? First = null, DateTime? Last = null, List<SiteUsage>? Sites = null, List<Stretch>? Timeline = null); // First/Last: when the day's screen time started and ended
@@ -54,8 +57,8 @@ public static class Data
         using var db = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
         db.Open();
         using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, l.minutes, a.path LIKE '%\Sundial.exe', a.path
+        cmd.CommandText = $"""
+            SELECT s.start_ms, s.end_ms, a.id, a.name, a.icon, {LimitPlan.Minutes(day)}, a.path LIKE '%\Sundial.exe', a.path
             FROM sessions s JOIN apps a ON a.id = s.app_id LEFT JOIN limits l ON l.app_id = a.id
             WHERE s.end_ms > $from AND s.start_ms < $to
             """;
@@ -230,13 +233,14 @@ public static class Data
         using var db = OpenRead();
         if (db == null) return list;
         using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            SELECT a.id, a.name, a.icon, l.minutes, a.path,
+        cmd.CommandText = $"""
+            SELECT a.id, a.name, a.icon, {LimitPlan.Minutes(DateTime.Today)}, a.path,
                    COALESCE(SUM(CASE WHEN s.end_ms > $today THEN s.end_ms - MAX(s.start_ms, $today) END), 0),
                    COALESCE(SUM(CASE WHEN s.end_ms > $week THEN s.end_ms - MAX(s.start_ms, $week) END), 0),
                    COALESCE(SUM(s.end_ms - s.start_ms), 0),
                    COALESCE(MAX(s.end_ms), 0),
-                   (SELECT COALESCE(SUM(o.end_ms - MAX(o.start_ms, $today)), 0) FROM open_sessions o WHERE o.app_id = a.id AND o.end_ms > $today)
+                   (SELECT COALESCE(SUM(o.end_ms - MAX(o.start_ms, $today)), 0) FROM open_sessions o WHERE o.app_id = a.id AND o.end_ms > $today),
+                   COALESCE(l.alt_days, 0) <> 0
             FROM apps a LEFT JOIN sessions s ON s.app_id = a.id LEFT JOIN limits l ON l.app_id = a.id
             WHERE a.path NOT LIKE '%\Sundial.exe'
             GROUP BY a.id
@@ -253,7 +257,7 @@ public static class Data
                 TimeSpan.FromMilliseconds(r.GetInt64(5)), TimeSpan.FromMilliseconds(r.GetInt64(6)),
                 TimeSpan.FromMilliseconds(r.GetInt64(7)), Local(r.GetInt64(8)), r.IsDBNull(3) ? null : r.GetInt32(3),
                 Categories.AppKey(path), Categories.ForApp(path, name, overrides), Sites.IsBrowser(path), TimeSpan.FromMilliseconds(r.GetInt64(9)),
-                path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase)));
+                path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase), r.GetBoolean(10)));
         }
         return list;
     }
@@ -356,18 +360,19 @@ public static class Data
         Categories.SetCustom(list, colors);
     }
 
-    public static Dictionary<string, int> CategoryLimits()
+    // Today's minutes, and whether other days differ.
+    public static Dictionary<string, (int Minutes, bool Varies)> CategoryLimits()
     {
-        var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var d = new Dictionary<string, (int, bool)>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var db = OpenRead();
             if (db == null) return d;
             LoadCustom(db);
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT name, minutes FROM category_limits";
+            cmd.CommandText = $"SELECT name, {LimitPlan.Minutes(DateTime.Today)}, alt_days <> 0 FROM category_limits l";
             using var r = cmd.ExecuteReader();
-            while (r.Read()) d[r.GetString(0)] = r.GetInt32(1);
+            while (r.Read()) d[r.GetString(0)] = (r.GetInt32(1), r.GetBoolean(2));
         }
         catch (SqliteException) { } // older agent without the table yet
         return d;
@@ -375,17 +380,18 @@ public static class Data
 
     const string CategoryTables = """
         CREATE TABLE IF NOT EXISTS custom_categories (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS category_limits (name TEXT PRIMARY KEY COLLATE NOCASE, minutes INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS category_limits (name TEXT PRIMARY KEY COLLATE NOCASE, minutes INTEGER NOT NULL,
+            alt_minutes INTEGER NOT NULL DEFAULT 0, alt_days INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS categories (key TEXT PRIMARY KEY, category TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS category_colors (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL);
         """;
 
     // The agent picks the change up within a minute.
-    public static void SetCategoryLimit(string name, int? minutes) =>
+    public static void SetCategoryLimit(string name, int? minutes, int altMinutes = 0, int altDays = 0) =>
         Write(CategoryTables + (minutes is null
             ? "DELETE FROM category_limits WHERE name = $n;"
-            : "INSERT INTO category_limits (name, minutes) VALUES ($n, $m) ON CONFLICT(name) DO UPDATE SET minutes = $m;"),
-            ("$n", name), ("$m", (object?)minutes ?? DBNull.Value));
+            : "INSERT INTO category_limits (name, minutes, alt_minutes, alt_days) VALUES ($n, $m, $am, $ad) ON CONFLICT(name) DO UPDATE SET minutes = $m, alt_minutes = $am, alt_days = $ad;"),
+            ("$n", name), ("$m", (object?)minutes ?? DBNull.Value), ("$am", altMinutes), ("$ad", altDays));
 
     public static void AddCategory(string name, string color) =>
         Write(CategoryTables + "INSERT INTO custom_categories (name, color) VALUES ($n, $c);", ("$n", name), ("$c", color));
@@ -508,18 +514,86 @@ public static class Data
 
     // The agent picks the change up within a minute.
     // block: once the time is up, the agent keeps the app minimized for the rest of the day.
-    public static void SetLimit(long appId, int? minutes, bool block = false)
+    // altMinutes: the time on altDays instead (a bit per weekday, see LimitPlan).
+    public static void SetLimit(long appId, int? minutes, bool block = false, int altMinutes = 0, int altDays = 0) =>
+        Write(minutes is null ? "DELETE FROM limits WHERE app_id = $a"
+            : """
+              INSERT INTO limits (app_id, minutes, block, alt_minutes, alt_days) VALUES ($a, $m, $b, $am, $ad)
+              ON CONFLICT(app_id) DO UPDATE SET minutes = $m, block = $b, alt_minutes = $am, alt_days = $ad
+              """,
+            ("$a", appId), ("$m", (object?)minutes ?? DBNull.Value), ("$b", block ? 1 : 0), ("$am", altMinutes), ("$ad", altDays));
+
+    // The limit stays, it only notifies.
+    public static void StopBlocking(long appId) => Write("UPDATE limits SET block = 0 WHERE app_id = $a", ("$a", appId));
+
+    // The limit as it was set, for editing: one app's, or with category given, that category's.
+    public static LimitSet? Limit(long appId, string? category = null)
     {
-        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
-        db.Open();
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = minutes is null
-            ? "DELETE FROM limits WHERE app_id = $a"
-            : "INSERT INTO limits (app_id, minutes, block) VALUES ($a, $m, $b) ON CONFLICT(app_id) DO UPDATE SET minutes = $m, block = $b";
-        cmd.Parameters.AddWithValue("$a", appId);
-        cmd.Parameters.AddWithValue("$m", (object?)minutes ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$b", block ? 1 : 0);
-        cmd.ExecuteNonQuery();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return null;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = category == null ? "SELECT minutes, block, alt_minutes, alt_days FROM limits WHERE app_id = $k"
+                : "SELECT minutes, 0, alt_minutes, alt_days FROM category_limits WHERE name = $k";
+            cmd.Parameters.AddWithValue("$k", (object?)category ?? appId);
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? new LimitSet(r.GetInt32(0), r.GetBoolean(1), r.GetInt32(2), r.GetInt32(3)) : null;
+        }
+        catch (SqliteException) { return null; } // no category table yet
+    }
+
+    // Hours when an app is blocked, by app id. The agent picks a change up within a minute.
+    public static Dictionary<long, HoursSet> BlockHours()
+    {
+        var d = new Dictionary<long, HoursSet>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return d;
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT app_id, from_min, to_min, days, unblock_ms FROM block_hours";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetInt64(0)] = new HoursSet(r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)).UtcDateTime);
+        }
+        catch (SqliteException) { } // no table yet
+        return d;
+    }
+
+    public static void SetBlockHours(long appId, int from, int to, int days) =>
+        Write("INSERT OR REPLACE INTO block_hours (app_id, from_min, to_min, days) VALUES ($a, $f, $t, $d)", ("$a", appId), ("$f", from), ("$t", to), ("$d", days));
+
+    public static void RemoveBlockHours(long appId) => Write("DELETE FROM block_hours WHERE app_id = $a", ("$a", appId));
+
+    // Adds what newer versions need to an older database: the dashboard can open before the agent has.
+    public static void Upgrade()
+    {
+        if (!File.Exists(DbPath)) return;
+        foreach (var sql in LimitPlan.Upgrades) try { Write(sql); } catch (SqliteException) { } // already there
+    }
+
+    // The saved battery charge over a period, oldest first, and who was in front meanwhile.
+    public static (List<BatteryPoint> Charge, List<(DateTime Start, DateTime End, string Name, string? Icon)> Sessions) BatteryHistory(DateTime from, DateTime to)
+    {
+        var charge = new List<BatteryPoint>();
+        var sessions = new List<(DateTime, DateTime, string, string?)>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return (charge, sessions);
+            using var cmd = db.CreateCommand();
+            cmd.Parameters.AddWithValue("$from", Ms(from));
+            cmd.Parameters.AddWithValue("$to", Ms(to));
+            cmd.CommandText = "SELECT t_ms, percent, plugged FROM battery WHERE t_ms >= $from AND t_ms < $to ORDER BY t_ms";
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) charge.Add(new(Local(r.GetInt64(0)), r.GetInt32(1), r.GetBoolean(2)));
+            if (charge.Count == 0) return (charge, sessions);
+            cmd.CommandText = "SELECT s.start_ms, s.end_ms, a.name, a.icon FROM sessions s JOIN apps a ON a.id = s.app_id WHERE s.end_ms > $from AND s.start_ms < $to ORDER BY s.start_ms";
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) sessions.Add((Local(r.GetInt64(0)), Local(r.GetInt64(1)), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3)));
+        }
+        catch (SqliteException) { } // no table yet
+        return (charge, sessions);
     }
 
     // Apps whose limit blocks them, with when blocking is paused until (UTC; MinValue when not paused).
@@ -693,23 +767,8 @@ public static class Data
     }
 
     public static void Unblock(long appId, DateTime? untilUtc) =>
-        Write("UPDATE limits SET unblock_ms = $t WHERE app_id = $a;",
+        Write("UPDATE limits SET unblock_ms = $t WHERE app_id = $a; UPDATE block_hours SET unblock_ms = $t WHERE app_id = $a;",
             ("$t", untilUtc is { } u ? new DateTimeOffset(u, TimeSpan.Zero).ToUnixTimeMilliseconds() : 0L), ("$a", appId));
-
-    // Whether an app's limit blocks it; false before the agent has added the column.
-    public static bool Blocks(long appId)
-    {
-        try
-        {
-            using var db = OpenRead();
-            if (db == null) return false;
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT block FROM limits WHERE app_id = $a";
-            cmd.Parameters.AddWithValue("$a", appId);
-            return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L) != 0;
-        }
-        catch (SqliteException) { return false; }
-    }
 
     // Adds the part of [start, end) that falls on the day to the per-hour minutes; returns those minutes.
     public static double AddToHours(DateTime start, DateTime end, DateTime dayStart, double[] hours)

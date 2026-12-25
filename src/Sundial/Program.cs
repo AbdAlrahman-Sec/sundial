@@ -15,6 +15,7 @@ internal static partial class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
+        Data.Upgrade();
         if (args.Contains("--mcp")) return Mcp.Run(args.Contains("--allow-changes")); // an AI app's connection, see Mcp: answers on stdout, no window
         StartWithPopup = args.Contains("--popup");
         StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
@@ -133,6 +134,15 @@ internal static class SelfTest
               && S(calm with { SysFree = 5L << 30 }) == "Your Windows drive is almost full" && S(calm with { Saver = true }) == "Battery saver is on"
               && S(calm with { Up = TimeSpan.FromDays(30) }) == fine && S(calm with { DiskBusy = null, Gpu = null, Speed = null, CpuTemp = null, GpuTemp = null }) == fine
               && Slow.Judge(calm with { MemUsed = 15 }).Findings[0] is { App: { Name: "Chat" }, Detail: var why } && why.Contains("6.0 GB"));
+        // Battery: a drop goes to the apps in front by time, the part with nobody there is "away", and charging counts for nothing.
+        var (lost, idle, drain) = BatteryUse.Split([new(t9, 80, false), new(t9.AddMinutes(20), 70, false), new(t9.AddMinutes(30), 70, true), new(t9.AddMinutes(60), 90, false), new(t9.AddMinutes(70), 86, false)],
+            [(t9.AddMinutes(-5), t9.AddMinutes(10), "Browser", null), (t9.AddMinutes(10), t9.AddMinutes(15), "Chat", null), (t9.AddMinutes(30), t9.AddMinutes(50), "Game", null), (t9.AddMinutes(60), t9.AddMinutes(70), "Chat", null)]);
+        Check(Math.Abs(lost - 14) < 1e-9 && Math.Abs(idle - 2.5) < 1e-9 && drain is [{ Name: "Chat" } c0, { Name: "Browser" } c1] && Math.Abs(c0.Percent - 6.5) < 1e-9 && c0.Time == TimeSpan.FromMinutes(15) && Math.Abs(c1.Percent - 5) < 1e-9);
+        Check(BatteryUse.HealthText(new(50_000, 43_900, 212)) == "88% of new · 212 charges" && BatteryUse.HealthText(new(50_000, 51_000, 0)) == "100% of new" && BatteryUse.HealthText(null) == "–");
+        // Startup: Windows' on/off mark, and the program inside a command.
+        Check(Startup.IsOn(null) && Startup.IsOn([6, 0]) && !Startup.IsOn([3, 0]) && Startup.IsOn(Startup.Mark(true, day)) && !Startup.IsOn(Startup.Mark(false, day)) && Startup.Mark(false, day).Length == 12
+              && Startup.Exe("\"C:\\a b\\x.exe\" --min") == @"C:\a b\x.exe" && Startup.Exe(@"C:\a b\x.exe -s") == @"C:\a b\x.exe" && Startup.Exe("nothing") == null && Startup.Exe("\"") == null);
+        Check(Ui.Days(LimitPlan.EveryDay) == "every day" && Ui.Days(62) == "Mon to Fri" && Ui.Days(1 << (int)DayOfWeek.Wednesday) == "Wed");
         bool Out(string a) => Address.IsOutside(System.Net.IPAddress.Parse(a).GetAddressBytes());
         Check(Out("1.1.1.1") && Out("172.32.0.5") && Out("2606:4700::1111") && Out("::ffff:1.1.1.1")
               && !Out("192.168.1.1") && !Out("172.20.0.5") && !Out("::1") && !Out("::ffff:10.0.0.1") && !Out("fe80::1") && !Out("fd00::1") && !Out("239.255.255.250"));

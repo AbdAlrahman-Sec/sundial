@@ -66,6 +66,10 @@ public static class Ui
         return int.TryParse(v, out var i) && i is >= 0 and <= 6 ? (DayOfWeek)((i + 1) % 7) : DayOfWeek.Monday;
     }
 
+    // "every day", "Mon to Fri", "Sat, Sun": days as LimitPlan keeps them.
+    public static string Days(int days) => days == LimitPlan.EveryDay ? "every day" : days == 62 ? "Mon to Fri"
+        : string.Join(", ", Enumerable.Range(0, 7).Select(i => (DayOfWeek)(((int)FirstDayOfWeek() + i) % 7)).Where(d => LimitPlan.Has(days, d)).Select(d => d.ToString()[..3]));
+
     public static string DayName(DateTime d) =>
         d == DateTime.Today ? "Today" : d == DateTime.Today.AddDays(-1) ? "Yesterday" : d.ToString("dddd, d MMMM");
 

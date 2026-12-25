@@ -49,11 +49,12 @@ The pictures show made-up data.
 **Habits**
 - **Focus:** focus sessions that keep chosen apps out of the way.
 - **Goals:** daily goals per category or for focus time.
-- **Limits:** all your daily app limits in one place (**Add limit** picks an app and a time), plus **custom alerts**: screen time today over X, a break reminder every X of non-stop use, CPU above X% or memory above X% for 5 minutes.
-- **Blocks:** apps that are blocked once their limit is reached.
+- **Limits:** all your daily app limits in one place (**Add limit** picks an app and a time), plus **custom alerts**: screen time today over X, a break reminder every X of non-stop use, CPU above X% or memory above X% for 5 minutes. A limit can be different on some days, such as 1 hour on weekdays and 3 at the weekend.
+- **Blocks:** apps that are blocked once their limit is reached. **Blocked hours** keep an app away at set times and on the days you pick, such as every day from 23:00 to 07:00, with or without a daily limit.
 
 **This PC**
-- **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work). **Find out why** answers "why is my PC slow?": it watches the processor, memory, disk, graphics card and heat for 8 seconds, looks for apps that stopped responding, and names what is holding the PC back, with a button to quit it.
+- **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work). **Find out why** answers "why is my PC slow?": it watches the processor, memory, disk, graphics card and heat for 8 seconds, looks for apps that stopped responding, and names what is holding the PC back, with a button to quit it. On a laptop it also shows the battery: its charge, its health compared with new, and which apps were in front while it drained.
+- **Startup:** every program that opens with Windows, with a switch for each. Turning one off doesn't remove it, and Task Manager shows the same choice. Microsoft Store apps, and programs set up for everyone on the PC, are changed in Windows Settings.
 - **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back. Past tests show each one's frame rate and how it moved since that app's test before.
 - **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading, and how much data it has moved since you turned that on. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
 

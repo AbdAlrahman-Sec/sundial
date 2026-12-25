@@ -55,7 +55,7 @@ public static partial class Slow
         var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
         return new SlowCheck(cpu, speed.Values() is [var p, ..] ? p.Value / 100 : null, used, total, disks.Count > 0 ? disks.Max() : null, gpu,
             apps, apps.Where(a => hung.Contains(Path.GetFileNameWithoutExtension(a.Exe))).ToList(), Hottest("cpu"), Hottest("gpu"),
-            GetSystemPowerStatus(out var power) != 0 && power.Saver == 1, drive.AvailableFreeSpace, drive.TotalSize, TimeSpan.FromMilliseconds(Environment.TickCount64));
+            Battery.Read()?.Saver == true, drive.AvailableFreeSpace, drive.TotalSize, TimeSpan.FromMilliseconds(Environment.TickCount64));
     });
 
     // What the readings mean, the one you'd feel most first. Pure, so it is easy to test.
@@ -134,8 +134,6 @@ public static partial class Slow
         return names;
     }
 
-    [StructLayout(LayoutKind.Sequential)] struct PowerStatus { public byte Ac, Battery, Percent, Saver; public int Left, Full; }
-    [LibraryImport("kernel32.dll")] private static partial int GetSystemPowerStatus(out PowerStatus s);
     [LibraryImport("user32.dll")] private static partial int IsHungAppWindow(nint window);
     [LibraryImport("dwmapi.dll")] private static unsafe partial int DwmGetWindowAttribute(nint window, int what, int* value, int size);
 }

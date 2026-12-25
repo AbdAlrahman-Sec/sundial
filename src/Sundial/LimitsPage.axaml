@@ -58,7 +58,7 @@
                       <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Used}" Limit="{Binding Limit}" IsVisible="{Binding HasLimit}"
                                       Track="{DynamicResource Fill}" Fill="{DynamicResource Accent}"
                                       Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
-                      <local:LimitButton Grid.Column="6" Labeled="True" AppId="{Binding Id}" Minutes="{Binding Minutes}"
+                      <local:LimitButton Grid.Column="6" Labeled="True" AppId="{Binding Id}" Minutes="{Binding Minutes}" Varies="{Binding Varies}"
                                          AutomationProperties.Name="{Binding Name, StringFormat='Daily limit for {0}'}" />
                     </Grid>
                   </Border>

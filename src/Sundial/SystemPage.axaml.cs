@@ -15,6 +15,8 @@ public sealed record TempRow(string Name, string Kind, string Value, IBrush? Val
 public sealed record SystemView(string Subtitle, List<Fact> Facts, bool ShowLines, List<SysRow> Rows, bool HasRows, string Empty,
     List<TempRow> Temps, bool HasTemps, bool NoCpuTemp);
 
+public sealed record BatteryRow(string Name, string Detail, Bitmap? Icon, string Mono, double Bar, string Value, Thickness Separator);
+public sealed record BatteryView(List<Fact> Facts, List<BatteryRow> Rows, bool HasRows, string Note);
 public sealed record SlowRow(string Title, string Detail, Geometry Icon, IBrush Color, Thickness Separator, string Name, string Exe, bool CanQuit);
 public sealed record SlowView(bool Running, string Caption, string Headline, string Note, bool HasResult, List<TestStat> Stats, List<SlowRow> Findings);
 
@@ -88,6 +90,33 @@ public partial class SystemPage : UserControl
             today, rows, rows.Count > 0,
             "Nothing recorded yet. Sundial saves each program's CPU and memory every 30 seconds while it runs.",
             temps, temps.Count > 0, !temps.Any(t => t.Kind.StartsWith("Processor")));
+        ShowBattery(from, to, today);
+    }
+
+    BatteryHealth? _health;
+    bool _healthRead;
+
+    // Shown on a PC with a battery, or with a battery's history.
+    void ShowBattery(DateTime from, DateTime to, bool today)
+    {
+        var now = Battery.Read();
+        var (charge, sessions) = Data.BatteryHistory(from, to);
+        BatteryCard.IsVisible = now != null || charge.Count > 0;
+        if (!BatteryCard.IsVisible) return;
+        if (now != null && !_healthRead) (_health, _healthRead) = (BatteryUse.Health(), true); // changes over months: once per window is enough
+        BatteryCard.DataContext = BatteryViewOf(now, _health, BatteryUse.Split(charge, sessions), today);
+    }
+
+    static BatteryView BatteryViewOf(Battery.Now? now, BatteryHealth? health, (double Total, double Away, List<BatteryApp> Apps) use, bool today)
+    {
+        var state = now is not { } n ? "–" : n.Plugged ? $"{n.Percent}% · plugged in" : n.Left is { } left ? $"{n.Percent}% · {Ui.Format(left)} left" : $"{n.Percent}% · on battery";
+        (string, string)[] facts = [("Charge now", state), ("Health", BatteryUse.HealthText(health)), (today ? "Used today" : "Used in 7 days", $"{use.Total:0}%"), ("While you were away", $"{use.Away:0}%")];
+        var apps = use.Apps.Where(a => a.Percent >= 0.5).Take(8).ToList();
+        return new(facts.Select((f, i) => new Fact(f.Item1, f.Item2, new Thickness(i == 0 ? 0 : 0.5, 0, 0, 0))).ToList(),
+            apps.Select((a, i) => new BatteryRow(a.Name, $"{Ui.Format(a.Time)} in front on battery", Ui.Icon(a.Icon), Ui.Mono(a.Name), a.Percent / apps[0].Percent, $"{a.Percent:0}%", new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList(),
+            apps.Count > 0,
+            apps.Count > 0 ? "How far the battery dropped while each app was in front. Programs in the background and the screen drain it too, so read it as a guide."
+                : "Which apps were in front while the battery drained shows up here once you've used the PC unplugged.");
     }
 
     bool _checking;

@@ -11,6 +11,7 @@ public partial class WarnWindow : Window
     readonly long _appId;
     readonly string _name = "";
     readonly DateTime _blockAtUtc;
+    readonly DateTime? _hoursEnd; // blocked for set hours until then; null: the daily time is used up
     readonly DispatcherTimer _tick;
 
     public WarnWindow() { InitializeComponent(); _tick = new DispatcherTimer(); } // for the designer
@@ -21,6 +22,8 @@ public partial class WarnWindow : Window
         _appId = app.Id;
         _name = app.Name;
         _blockAtUtc = blockAtUtc;
+        bool usedUp = app.LimitMinutes is { } m && app.Today.TotalMinutes >= m - 2 && Data.Limit(app.Id)?.Block == true; // saved once a minute, so it can trail a little
+        if (!usedUp && Data.BlockHours().GetValueOrDefault(app.Id) is { } h) _hoursEnd = LimitPlan.BlockedUntil(DateTime.Now, h.From, h.To, h.Days);
         AppIcon.Source = Ui.Icon(app.IconFile);
         Mono.Text = AppIcon.Source == null ? Ui.Mono(app.Name) : "";
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => Update());
@@ -45,12 +48,12 @@ public partial class WarnWindow : Window
         if (left > TimeSpan.Zero)
         {
             Heading.Text = $"{_name} will be blocked in {(int)left.TotalMinutes}:{left.Seconds:00}";
-            Detail.Text = "Your time is up for today. Save your work now, or take 15 more minutes.";
+            Detail.Text = $"{(_hoursEnd is { } e ? $"You blocked it until {e:HH:mm}" : "Your time is up for today")}. Save your work now, or take 15 more minutes.";
         }
         else
         {
-            Heading.Text = $"{_name} is blocked for today";
-            Detail.Text = "Your time is up. Need to finish something? Take 15 more minutes.";
+            Heading.Text = _hoursEnd is { } e ? $"{_name} is blocked until {e:HH:mm}" : $"{_name} is blocked for today";
+            Detail.Text = $"{(_hoursEnd != null ? "You set these hours" : "Your time is up")}. Need to finish something? Take 15 more minutes.";
         }
     }
 

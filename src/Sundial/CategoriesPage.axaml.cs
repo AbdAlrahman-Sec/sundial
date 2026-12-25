@@ -11,7 +11,7 @@ using Avalonia.Media.Immutable;
 namespace Sundial.App;
 
 public sealed record CategoryRow(string Name, IBrush Color, IBrush Tint, string Detail, bool IsOver, string Today, string Week,
-    double Used, double LimitAt, int? Limit, bool IsCustom, Thickness Separator)
+    double Used, double LimitAt, int? Limit, bool IsCustom, Thickness Separator, bool Varies)
 {
     public string EditTip => IsCustom ? "Rename or recolor" : "Change color";
 }
@@ -38,13 +38,13 @@ public partial class CategoriesPage : UserControl
 
         var cats = Categories.All.OrderByDescending(c => today.GetValueOrDefault(c.Name)).ThenByDescending(c => week.GetValueOrDefault(c.Name)).ToList();
         // One scale: the busiest category today, or the largest limit.
-        var max = cats.Select(c => Math.Max(today.GetValueOrDefault(c.Name), limits.GetValueOrDefault(c.Name))).DefaultIfEmpty(1).Max();
+        var max = cats.Select(c => Math.Max(today.GetValueOrDefault(c.Name), limits.GetValueOrDefault(c.Name).Minutes)).DefaultIfEmpty(1).Max();
         if (max <= 0) max = 1;
 
         var rows = cats.Select((c, i) =>
         {
             var used = TimeSpan.FromMinutes(today.GetValueOrDefault(c.Name));
-            int? limit = limits.TryGetValue(c.Name, out var l) ? l : null;
+            int? limit = limits.TryGetValue(c.Name, out var l) ? l.Minutes : null;
             bool over = limit is { } m && used.TotalMinutes >= m;
             var members = apps.Where(a => a.Category == c.Name).Concat(sites.Where(s => s.Category == c.Name))
                 .OrderByDescending(a => a.All).Select(a => a.Name).ToList();
@@ -60,7 +60,7 @@ public partial class CategoriesPage : UserControl
                 : $"{Ui.Format(TimeSpan.FromMinutes(lim) - used)} left today · {who}";
             return new CategoryRow(c.Name, c.Color, new ImmutableSolidColorBrush(((ISolidColorBrush)c.Color).Color, 0.16), detail, over,
                 Dash(used), Dash(TimeSpan.FromMinutes(week.GetValueOrDefault(c.Name))), used.TotalMinutes / max,
-                limit is { } x ? x / max : -1, limit, Categories.IsCustom(c.Name), new Thickness(0, i == 0 ? 0 : 0.5, 0, 0));
+                limit is { } x ? x / max : -1, limit, Categories.IsCustom(c.Name), new Thickness(0, i == 0 ? 0 : 0.5, 0, 0), l.Varies);
         }).ToList();
 
         int custom = cats.Count(c => Categories.IsCustom(c.Name));

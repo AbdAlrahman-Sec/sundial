@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.StartupPage"
+             x:DataType="local:StartupView">
+  <ScrollViewer Margin="0,34,0,0">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <StackPanel>
+        <TextBlock Text="{Binding Subtitle}" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="Startup" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <TextBlock Classes="muted" Margin="4,0" TextWrapping="Wrap"
+                 Text="Programs that open by themselves when you sign in. Fewer of them means a faster start and more free memory. Turning one off doesn't remove it: you can still open it yourself, and turn it back on here." />
+      <TextBlock Classes="muted over" Margin="4,0" TextWrapping="Wrap" Text="{Binding Problem}"
+                 IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+      <Border Classes="group" Padding="16,0">
+        <StackPanel>
+          <TextBlock Classes="muted" Margin="0,18" IsVisible="{Binding IsEmpty}" Text="No program is set to open with Windows." />
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:StartupRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,16,Auto">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                      <Panel>
+                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.Command}" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="4" IsChecked="{Binding On, Mode=OneTime}" IsEnabled="{Binding CanChange}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                  IsCheckedChanged="OnSwitch" ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Open {0} with Windows'}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="*,16,Auto" Margin="4,0,0,0">
+        <TextBlock Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Text="Apps from the Microsoft Store aren't listed here. For those, and for programs set up for everyone on this PC, use Windows Settings." />
+        <Button Grid.Column="2" Classes="flat" Content="Open Windows Settings" Padding="14,0" Click="OnWindowsSettings" />
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -146,6 +146,7 @@ public sealed class Store : IDisposable
         _db.DefaultTimeout = 5; // the dashboard may briefly hold the write lock while saving a limit
         try { Exec("ALTER TABLE limits ADD COLUMN block INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // 1 = block the app once its time is up
         try { Exec("ALTER TABLE limits ADD COLUMN unblock_ms INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException) { } // blocking paused until this time (UTC ms)
+        foreach (var sql in LimitPlan.Upgrades) try { Exec(sql); } catch (SqliteException) { } // already there
         MergeVersions();
         // Tables from before GPU per program: add the columns.
         try { Exec("ALTER TABLE program_hours ADD COLUMN gpu_sum REAL NOT NULL DEFAULT 0; ALTER TABLE program_hours ADD COLUMN gpu_peak REAL NOT NULL DEFAULT 0;"); }
@@ -182,8 +183,9 @@ public sealed class Store : IDisposable
             var target = Scalar("SELECT COALESCE((SELECT id FROM apps WHERE path = $k), -1)", ("$k", key));
             if (target < 0) { Exec("UPDATE apps SET path = $k WHERE id = $id", ("$k", key), ("$id", id)); continue; }
             Exec("UPDATE sessions SET app_id = $t WHERE app_id = $id", ("$t", target), ("$id", id));
-            Exec("INSERT OR IGNORE INTO limits (app_id, minutes, block) SELECT $t, minutes, block FROM limits WHERE app_id = $id", ("$t", target), ("$id", id));
+            Exec("INSERT OR IGNORE INTO limits (app_id, minutes, block, alt_minutes, alt_days) SELECT $t, minutes, block, alt_minutes, alt_days FROM limits WHERE app_id = $id", ("$t", target), ("$id", id));
             Exec("DELETE FROM limits WHERE app_id = $id", ("$id", id));
+            Exec("UPDATE OR IGNORE block_hours SET app_id = $t WHERE app_id = $id; DELETE FROM block_hours WHERE app_id = $id", ("$t", target), ("$id", id));
             Exec("DELETE FROM apps WHERE id = $id", ("$id", id));
         }
         tx.Commit();
@@ -345,7 +347,11 @@ public sealed class Store : IDisposable
         Exec("DELETE FROM program_hours WHERE hour_ms < $t", t);
         Exec("DELETE FROM program_samples WHERE hour_ms < $t", t);
         Exec("DELETE FROM temps WHERE t_ms < $t", t);
+        Exec("DELETE FROM battery WHERE t_ms < $t", t);
     }
+
+    public void SaveBattery(DateTime now, Battery.Now b) =>
+        Exec("INSERT OR REPLACE INTO battery (t_ms, percent, plugged) VALUES ($t, $p, $a)", ("$t", Ms(now)), ("$p", b.Percent), ("$a", b.Plugged ? 1 : 0));
 
     public long SystemCount() => Scalar("SELECT COUNT(*) FROM system");
 
@@ -377,36 +383,38 @@ public sealed class Store : IDisposable
         return TimeSpan.FromMilliseconds(ms);
     }
 
-    // Paths of apps that have a daily limit. Reloaded once a minute, so the per-tick check stays a hash lookup.
+    // Paths of apps that have a daily limit or blocked hours. Reloaded once a minute, so the per-tick check stays a hash lookup.
     public HashSet<string> LimitedPaths()
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var c = Cmd("SELECT a.path FROM limits l JOIN apps a ON a.id = l.app_id", []);
+        using var c = Cmd("SELECT path FROM apps WHERE id IN (SELECT app_id FROM limits UNION SELECT app_id FROM block_hours)", []);
         using var r = c.ExecuteReader();
         while (r.Read()) set.Add(r.GetString(0));
         return set;
     }
 
-    // Today's saved time and the limit for one app; null if it has no limit.
-    public (string Name, TimeSpan Used, TimeSpan Limit, bool Block, DateTime UnblockedUntil, long Id)? LimitStatus(string path)
+    // Today's saved time, today's limit and the blocked hours for one app; null if it has neither.
+    public (string Name, TimeSpan Used, TimeSpan? Limit, bool Block, DateTime UnblockedUntil, long Id, (int From, int To, int Days)? Hours)? LimitStatus(string path)
     {
-        using var c = Cmd("""
-            SELECT a.name, l.minutes, l.block, l.unblock_ms,
-                   COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0), a.id
-            FROM apps a JOIN limits l ON l.app_id = a.id
-            WHERE a.path = $p
+        using var c = Cmd($"""
+            SELECT a.name, {LimitPlan.Minutes(DateTime.Today)}, COALESCE(l.block, 0), MAX(COALESCE(l.unblock_ms, 0), COALESCE(h.unblock_ms, 0)),
+                   COALESCE((SELECT SUM(s.end_ms - MAX(s.start_ms, $m)) FROM sessions s WHERE s.app_id = a.id AND s.end_ms > $m), 0), a.id,
+                   h.from_min, h.to_min, h.days
+            FROM apps a LEFT JOIN limits l ON l.app_id = a.id LEFT JOIN block_hours h ON h.app_id = a.id
+            WHERE a.path = $p AND (l.app_id IS NOT NULL OR h.app_id IS NOT NULL)
             """, [("$m", Ms(DateTime.Today.ToUniversalTime())), ("$p", Key(path))]);
         using var r = c.ExecuteReader();
         if (!r.Read()) return null;
-        return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(4)), TimeSpan.FromMinutes(r.GetInt64(1)), r.GetInt64(2) != 0,
-            DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)).UtcDateTime, r.GetInt64(5));
+        return (r.GetString(0), TimeSpan.FromMilliseconds(r.GetInt64(4)), r.IsDBNull(1) ? null : TimeSpan.FromMinutes(r.GetInt64(1)), r.GetInt64(2) != 0,
+            DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)).UtcDateTime, r.GetInt64(5),
+            r.IsDBNull(6) ? null : (r.GetInt32(6), r.GetInt32(7), r.GetInt32(8)));
     }
 
     // Daily limits per category, set on the Categories page. Reloaded once a minute.
     public Dictionary<string, int> CategoryLimits()
     {
         var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        using var c = Cmd("SELECT name, minutes FROM category_limits", []);
+        using var c = Cmd($"SELECT name, {LimitPlan.Minutes(DateTime.Today)} FROM category_limits l", []);
         using var r = c.ExecuteReader();
         while (r.Read()) d[r.GetString(0)] = r.GetInt32(1);
         return d;

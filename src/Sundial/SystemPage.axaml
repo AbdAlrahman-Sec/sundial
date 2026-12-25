@@ -138,7 +138,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:TempRow">
                 <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
-                  <Grid ColumnDefinitions="220,16,*,20,170">
+                  <Grid ColumnDefinitions="220,16,*,20,220">
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="muted" Text="{Binding Kind}" />
@@ -158,6 +158,56 @@
         </Border>
         <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoCpuTemp}"
                    Text="No CPU temperature: Windows only gives it to programs with a kernel driver, and Sundial doesn't install one. Run LibreHardwareMonitor with its web server on (Options → Remote Web Server → Run, interface 127.0.0.1) and Sundial reads the CPU temperature from it." />
+      </StackPanel>
+
+      <!-- Laptops only -->
+      <StackPanel x:Name="BatteryCard" x:DataType="local:BatteryView" Spacing="10" IsVisible="False">
+        <TextBlock Classes="h2" Text="Battery" />
+        <Border Classes="group" Padding="0,16">
+          <ItemsControl ItemsSource="{Binding Facts}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:Fact">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="22,2">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="muted" Text="{Binding Label}" />
+                    <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <Border Classes="group" Padding="16,0" IsVisible="{Binding HasRows}">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:BatteryRow">
+                <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,10">
+                  <Grid ColumnDefinitions="32,12,*,16,180,16,48">
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Fill}">
+                      <Panel>
+                        <TextBlock Text="{Binding Mono}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <local:UsageBar Grid.Column="4" Height="16" Used="{Binding Bar}" Limit="-1" Track="{DynamicResource Fill}"
+                                    Fill="{DynamicResource Accent}" Over="{DynamicResource Alert}" Tick="{DynamicResource Text}" />
+                    <TextBlock Grid.Column="6" Text="{Binding Value}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Note}" />
       </StackPanel>
 
       <!-- Each program's share -->

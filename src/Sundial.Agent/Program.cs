@@ -284,7 +284,7 @@ internal static unsafe class Program
             foreach (var (pid, share) in gpuByPid)
                 if (Sampler.Names.TryGetValue(pid, out var pname)) gpuByName[pname] = gpuByName.GetValueOrDefault(pname) + share;
             var temps = Temps.Read();
-            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, gpu); _store.SaveProgramHour(now, programs, gpuByName); _store.SaveTemps(now, temps); }
+            try { _store.SaveSystem(now, Sys.Cpu(), (double)used / total, gpu); _store.SaveProgramHour(now, programs, gpuByName); _store.SaveTemps(now, temps); SaveBattery(now); }
             catch (SqliteException e) { Log(e); }
             foreach (var a in _hot.Sample(temps, now)) Notify(a);
             foreach (var a in _watch.Sample(programs, now, Path.GetFileName(Tracker.CurrentApp), ((double)used / total, total / (double)(1L << 30))))
@@ -396,7 +396,6 @@ internal static unsafe class Program
         LimitStage.Clear();
         foreach (var kv in LimitRule.LoadStages(_store.LoadSettings().GetValueOrDefault("limit_stages"), _today)) LimitStage[kv.Key] = kv.Value;
         BlockNoticeAt.Clear();
-        Grace.Clear();
         _dayAlerted = false;
         _dayAverage = _store.DailyAverage();
         SendReview();
@@ -436,17 +435,20 @@ internal static unsafe class Program
         var used = st.Used + Tracker.UnsavedFor(app, now);
         foreach (var s in Pending) if (string.Equals(s.App, app, StringComparison.OrdinalIgnoreCase)) used += s.End - s.Start;
 
-        int stage = LimitRule.Stage(used, st.Limit);
-        if (stage > LimitStage.GetValueOrDefault(app))
+        if (st.Limit is { } limit && LimitRule.Stage(used, limit) is var stage && stage > LimitStage.GetValueOrDefault(app))
         {
             LimitStage[app] = stage;
             SaveStages();
-            if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, st.Limit)); // when blocking, the block notice says it
+            if (stage < 2 || !st.Block) Notify(LimitRule.Message(stage, st.Name, used, limit)); // when blocking, the block notice says it
         }
         // Minimize, never close: closing could lose unsaved work. Each time it comes back, it goes down again.
         // Read every tick, so "15 more minutes" on the Blocks page takes effect at once.
-        var (warn, block) = Grace.Step(app, LimitRule.ShouldBlock(used, st.Limit, st.Block && DateTime.UtcNow >= st.UnblockedUntil, app), now);
-        if (warn) Notify(LimitRule.BlockSoon(st.Name, BlockGrace.Length), toast: !ShowWarning(st.Id, DateTime.UtcNow + BlockGrace.Length));
+        bool open = DateTime.UtcNow < st.UnblockedUntil;
+        bool usedUp = LimitRule.ShouldBlock(used, st.Limit ?? TimeSpan.MaxValue, st.Block && !open, app);
+        var hoursEnd = !usedUp && st.Hours is { } h ? LimitPlan.BlockedUntil(DateTime.Now, h.From, h.To, h.Days) : null;
+        bool offHours = hoursEnd != null && LimitRule.ShouldBlock(TimeSpan.Zero, TimeSpan.Zero, !open, app);
+        var (warn, block) = Grace.Step(app, usedUp || offHours, now);
+        if (warn) Notify(LimitRule.BlockSoon(st.Name, BlockGrace.Length, hoursEnd), toast: !ShowWarning(st.Id, DateTime.UtcNow + BlockGrace.Length));
         if (block && GetForegroundWindow() is var hwnd && AppOf(hwnd) == app)
         {
             ShowWindow(hwnd, 6); // SW_MINIMIZE
@@ -454,9 +456,19 @@ internal static unsafe class Program
             if (first || now - BlockNoticeAt[app] >= TimeSpan.FromMinutes(1))
             {
                 BlockNoticeAt[app] = now;
-                Notify(LimitRule.Blocked(st.Name, st.Limit), save: first); // the first goes in the alert history, the rest only show
+                Notify(hoursEnd is { } until ? LimitRule.BlockedHours(st.Name, until) : LimitRule.Blocked(st.Name, st.Limit!.Value), save: first); // the first goes in the alert history, the rest only show
             }
         }
+    }
+
+    static (int Percent, bool Plugged)? _battery;
+
+    // Laptops: the charge, saved only when it changes, so it is a row per percent.
+    static void SaveBattery(DateTime now)
+    {
+        if (Battery.Read() is not { } b || _battery == (b.Percent, b.Plugged)) return;
+        _store.SaveBattery(now, b);
+        _battery = (b.Percent, b.Plugged);
     }
 
     static void SaveStages()

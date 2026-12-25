@@ -146,6 +146,13 @@ internal static class SelfTest
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(29), TimeSpan.FromMinutes(30), true, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(30), false, @"C:\Program Files\Zen Browser\zen.exe")
                   && !LimitRule.ShouldBlock(TimeSpan.FromHours(5), TimeSpan.FromMinutes(30), true, winApp), "limit blocking");
+            // Blocked hours: overnight ones belong to the evening they start on; 2026-12-04 is a Friday.
+            var fri = new DateTime(2026, 12, 4);
+            int friday = 1 << (int)DayOfWeek.Friday;
+            Check(LimitPlan.BlockedUntil(fri.AddHours(23), 23 * 60, 7 * 60, friday) == fri.AddHours(31) && LimitPlan.BlockedUntil(fri.AddHours(30.9), 23 * 60, 7 * 60, friday) == fri.AddHours(31)
+                  && LimitPlan.BlockedUntil(fri.AddHours(31), 23 * 60, 7 * 60, friday) == null && LimitPlan.BlockedUntil(fri.AddHours(6), 23 * 60, 7 * 60, friday) == null
+                  && LimitPlan.BlockedUntil(fri.AddHours(47.5), 23 * 60, 7 * 60, friday) == null && LimitPlan.BlockedUntil(fri.AddHours(12), 9 * 60, 17 * 60, LimitPlan.EveryDay) == fri.AddHours(17)
+                  && LimitPlan.BlockedUntil(fri.AddHours(17), 9 * 60, 17 * 60, LimitPlan.EveryDay) == null, "blocked hours");
             var grace = new BlockGrace();
             var g0 = new DateTime(2026, 12, 5, 20, 0, 0);
             Check(grace.Step("zen", true, g0) == (true, false) && grace.Step("zen", true, g0.AddMinutes(1)) == (false, false)
@@ -296,12 +303,14 @@ internal static class SelfTest
                 c.CommandText = """
                     INSERT INTO apps (id, path, name) VALUES (1, 'C:\W\Claude_1.0.0_x64\c.exe', 'Claude'), (2, 'C:\W\Claude_1.0.2_x64\c.exe', 'Claude');
                     INSERT INTO sessions (app_id, start_ms, end_ms) VALUES (1, 0, 10), (2, 20, 30);
-                    INSERT INTO limits (app_id, minutes) VALUES (2, 60);
+                    INSERT INTO limits (app_id, minutes, alt_minutes, alt_days) VALUES (2, 60, 180, 127);
+                    INSERT INTO block_hours (app_id, from_min, to_min, days) VALUES (2, 1380, 420, 62);
                     """;
                 c.ExecuteNonQuery();
             }
             using (var st = new Store(vdb, p => (p, null)))
-                Check(st.AppCount() == 1 && st.SessionCount() == 2 && st.LimitedPaths().Single() == @"C:\W\Claude_*_x64\c.exe", "old versions merged on open");
+                Check(st.AppCount() == 1 && st.SessionCount() == 2 && st.LimitedPaths().Single() == @"C:\W\Claude_*_x64\c.exe"
+                      && st.LimitStatus(@"C:\W\Claude_1.0.9_x64\c.exe") is { Limit.TotalMinutes: 180, Hours: (1380, 420, 62) } && st.LimitStatus(@"C:\x\none.exe") == null, "old versions merged on open");
 
             // Limits: warn 5 min before, then at the limit, then every 30 min over.
             var lim = TimeSpan.FromMinutes(45);

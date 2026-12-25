@@ -19,6 +19,10 @@ public sealed class LimitButton : Button
     public static readonly StyledProperty<string?> CategoryProperty = AvaloniaProperty.Register<LimitButton, string?>(nameof(Category));
     public string? Category { get => GetValue(CategoryProperty); set => SetValue(CategoryProperty, value); }
 
+    // Other days have another limit, so the label says "today".
+    public static readonly StyledProperty<bool> VariesProperty = AvaloniaProperty.Register<LimitButton, bool>(nameof(Varies));
+    public bool Varies { get => GetValue(VariesProperty); set => SetValue(VariesProperty, value); }
+
     bool _labeled;
     public bool Labeled { get => _labeled; set { _labeled = value; Refresh(); } }
 
@@ -53,6 +57,20 @@ public sealed class LimitButton : Button
         AutomationProperties.SetName(hours, "Hours");
         AutomationProperties.SetName(mins, "Minutes");
 
+        // Another time on some days, such as more at the weekend.
+        var vary = new ToggleSwitch { OnContent = null, OffContent = null, VerticalAlignment = VerticalAlignment.Center };
+        var altDays = new DayChips();
+        var altText = new TextBlock { FontWeight = FontWeight.Medium };
+        var altSlider = new Slider { Minimum = MinLimit, Maximum = MaxLimit, SmallChange = 5, LargeChange = 30, TickFrequency = 5, IsSnapToTickEnabled = true };
+        AutomationProperties.SetName(vary, "Different on some days");
+        AutomationProperties.SetName(altSlider, "Limit time on those days");
+        var altBox = new StackPanel { Spacing = 6, Children = { altDays, altText, altSlider } };
+        vary.IsCheckedChanged += (_, _) => altBox.IsVisible = vary.IsChecked == true;
+        altBox.IsVisible = false;
+        void ShowAlt() => altText.Text = altDays.Days == 0 ? "Pick the days" : $"{Ui.Short((int)altSlider.Value)} on those days";
+        altSlider.ValueChanged += (_, _) => ShowAlt();
+        altDays.Changed += ShowAlt;
+
         void Show(int m)
         {
             pending = Math.Clamp(m, MinLimit, MaxLimit);
@@ -72,8 +90,9 @@ public sealed class LimitButton : Button
         {
             try
             {
-                if (category != null) Data.SetCategoryLimit(category, minutes);
-                else Data.SetLimit(target, minutes, block.IsChecked == true);
+                int days = vary.IsChecked == true ? altDays.Days : 0, alt = days == 0 ? 0 : (int)altSlider.Value;
+                if (category != null) Data.SetCategoryLimit(category, minutes, alt, days);
+                else Data.SetLimit(target, minutes, block.IsChecked == true, alt, days);
             }
             catch (Microsoft.Data.Sqlite.SqliteException) { return; } // agent busy writing: not saved, the editor stays open
             flyout.Hide();
@@ -101,6 +120,8 @@ public sealed class LimitButton : Button
         };
         var blockRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { blockText, block } };
         Grid.SetColumn(block, 2);
+        var varyRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { new TextBlock { Text = "Different on some days", FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }, vary } };
+        Grid.SetColumn(vary, 2);
 
         var remove = new Button { Classes = { "flat" }, Content = "Remove limit", HorizontalAlignment = HorizontalAlignment.Stretch };
         var set = new Button { Classes = { "primary" }, Content = "Set limit" };
@@ -121,7 +142,7 @@ public sealed class LimitButton : Button
         var panel = new StackPanel
         {
             Width = 244, Spacing = 10,
-            Children = { new TextBlock { Text = "DAILY LIMIT", Classes = { "caption" } }, big, slider, boxes, chips, blockRow, buttons },
+            Children = { new TextBlock { Text = "DAILY LIMIT", Classes = { "caption" } }, big, slider, boxes, chips, varyRow, altBox, blockRow, buttons },
         };
         panel.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Save(pending); };
         flyout.Content = panel;
@@ -129,10 +150,15 @@ public sealed class LimitButton : Button
         {
             target = AppId;
             category = Category;
-            Show(Minutes ?? 60);
+            var saved = Minutes == null ? null : Data.Limit(target, category);
+            Show(saved?.Minutes ?? 60);
             remove.IsEnabled = Minutes != null;
+            vary.IsChecked = saved is { AltDays: > 0 };
+            altDays.Days = saved is { AltDays: > 0 } ? saved.AltDays : 1 << (int)DayOfWeek.Saturday | 1 << (int)DayOfWeek.Sunday;
+            altSlider.Value = saved is { AltDays: > 0 } ? saved.AltMinutes : 180;
+            ShowAlt();
             blockRow.IsVisible = category == null;
-            block.IsChecked = category == null && Minutes != null && Data.Blocks(target);
+            block.IsChecked = saved?.Block == true;
         };
         return flyout;
     }
@@ -140,7 +166,7 @@ public sealed class LimitButton : Button
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == MinutesProperty) Refresh();
+        if (change.Property == MinutesProperty || change.Property == VariesProperty) Refresh();
     }
 
     void Refresh()
@@ -151,7 +177,7 @@ public sealed class LimitButton : Button
         if (_labeled)
         {
             ClearValue(WidthProperty); ClearValue(HeightProperty); // the "value" style sizes it
-            Content = Pill(Minutes is { } m ? $"{Ui.Short(m)} a day" : "No limit");
+            Content = Pill(Minutes is { } m ? $"{Ui.Short(m)} {(Varies ? "today" : "a day")}" : "No limit");
             ToolTip.SetTip(this, null);
             return;
         }

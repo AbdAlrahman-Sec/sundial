@@ -29,7 +29,7 @@ internal static class Mcp
         ("pc_health", "How the PC ran: processor, memory and graphics card load (average and peak), temperatures, and the programs that used the most.", DayArgs, PcHealth, false),
         ("alerts", "The alerts Sundial showed the user, newest first: time limits reached, goals, focus sessions, a hot or busy PC, low disk space and the like. With no from, it gives the days up to today: 7, unless days says otherwise.", DayArgs, Alerts, false),
         ("habits", "The user's daily time limits, goals with the last 7 days of progress, and recent focus sessions.", """{"type":"object","properties":{}}""", Habits, false),
-        ("set_limit", "Set, change or remove the daily time limit of one app or one category. Sundial warns the user when the time is nearly up and when it is reached.",
+        ("set_limit", "Set, change or remove the daily time limit of one app or one category, the same every day: it replaces a limit that differs by day. Sundial warns the user when the time is nearly up and when it is reached.",
             """{"type":"object","required":["minutes_a_day"],"properties":{"app":{"type":"string","description":"The app's name, as screen_time gives it. Give app or category, not both."},"category":{"type":"string","description":"The category's name."},""" + Minutes
             + ""","block":{"type":"boolean","description":"Apps only: once the time is up, keep the app minimized for the rest of the day. Default: false."}}}""", SetLimit, true),
         ("set_goal", "Set, change or remove a daily goal: at least so many minutes in a category, or in focus sessions.",
@@ -248,8 +248,10 @@ internal static class Mcp
         return new JsonObject
         {
             ["app_limits"] = Arr(Data.AllApps().Where(x => x.LimitMinutes != null).Select(x => new JsonObject
-                { ["app"] = x.Name, ["limit_minutes_a_day"] = x.LimitMinutes, ["minutes_today"] = R(x.Today.TotalMinutes) })),
-            ["category_limits"] = Arr(Data.CategoryLimits().Select(kv => new JsonObject { ["category"] = kv.Key, ["limit_minutes_a_day"] = kv.Value })),
+                { ["app"] = x.Name, [x.LimitVaries ? "limit_minutes_today_other_days_differ" : "limit_minutes_a_day"] = x.LimitMinutes, ["minutes_today"] = R(x.Today.TotalMinutes) })),
+            ["category_limits"] = Arr(Data.CategoryLimits().Select(kv => new JsonObject { ["category"] = kv.Key, [kv.Value.Varies ? "limit_minutes_today_other_days_differ" : "limit_minutes_a_day"] = kv.Value.Minutes })),
+            ["blocked_hours"] = Arr(Data.BlockHours().Join(Data.AllApps(), h => h.Key, x => x.Id, (h, x) => new JsonObject
+                { ["app"] = x.Name, ["from"] = LimitPlan.Clock(h.Value.From), ["to"] = LimitPlan.Clock(h.Value.To), ["days"] = Ui.Days(h.Value.Days) })),
             ["goals"] = Arr(goals.Select(g => new JsonObject
             {
                 ["goal"] = g.Kind == "focus" ? "focus sessions" : g.Target, ["at_least_minutes_a_day"] = g.Minutes,

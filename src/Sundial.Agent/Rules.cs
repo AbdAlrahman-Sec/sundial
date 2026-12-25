@@ -29,8 +29,12 @@ public static class LimitRule
     public static bool ShouldBlock(TimeSpan used, TimeSpan limit, bool block, string path) =>
         block && used >= limit && !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase);
 
-    public static Alert BlockSoon(string app, TimeSpan grace) =>
-        new("limit", $"{app} will be blocked in {Fmt(grace)}", $"Your time is up for today. Save your work, or open Blocks in Sundial for 15 more minutes.");
+    // until: the block is for set hours and ends then. null: the daily time is used up.
+    public static Alert BlockSoon(string app, TimeSpan grace, DateTime? until = null) =>
+        new("limit", $"{app} will be blocked in {Fmt(grace)}", $"{(until is { } u ? $"You blocked it until {u:HH:mm}" : "Your time is up for today")}. Save your work, or open Blocks in Sundial for 15 more minutes.");
+
+    public static Alert BlockedHours(string app, DateTime until) =>
+        new("limit", $"{app} is blocked until {until:HH:mm}", "You set these hours. For more time, open Blocks in Sundial.");
 
     public static Alert Blocked(string app, TimeSpan limit) =>
         new("limit", $"{app} is blocked for today", $"You've used your {Fmt(limit)} limit. For more time, open Blocks in Sundial.");
@@ -78,8 +82,6 @@ public sealed class BlockGrace
         if (!_until.TryGetValue(app, out var until)) { _until[app] = now + Length; return (true, false); }
         return (false, now >= until);
     }
-
-    public void Clear() => _until.Clear();
 }
 
 // When each alert fires: the numbers from the Alerts settings page (AlertConfig), as the rules use them.

@@ -29,6 +29,8 @@
     <Compile Include="..\Sundial.Agent\Pdh.cs" Link="Pdh.cs" />
     <Compile Include="..\Sundial.Agent\AlertConfig.cs" Link="AlertConfig.cs" />
     <Compile Include="..\Sundial.Agent\Address.cs" Link="Address.cs" />
+    <Compile Include="..\Sundial.Agent\LimitPlan.cs" Link="LimitPlan.cs" />
+    <Compile Include="..\Sundial.Agent\Battery.cs" Link="Battery.cs" />
   </ItemGroup>
 
 </Project>
