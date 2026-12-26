@@ -15,8 +15,8 @@ internal static partial class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
-        Data.Upgrade();
         if (args.Contains("--mcp")) return Mcp.Run(args.Contains("--allow-changes")); // an AI app's connection, see Mcp: answers on stdout, no window
+        Data.Upgrade(); // not for --mcp: a packaged AI app can see an outdated private copy of the database, and must not write on connecting
         StartWithPopup = args.Contains("--popup");
         StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
 
