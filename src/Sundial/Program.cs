@@ -39,7 +39,8 @@ internal static partial class Program
         if (Agent.IsPaused() == null && File.Exists(agentExe))
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(agentExe) { UseShellExecute = false })?.Dispose();
 
-        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+        // Drawn without the graphics card: its driver takes about 100 MB and 45 threads, and mostly still pages gain nothing from it.
+        AppBuilder.Configure<App>().UsePlatformDetect().With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] }).StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         return 0;
     }
 

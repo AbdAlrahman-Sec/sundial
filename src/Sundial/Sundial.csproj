@@ -9,6 +9,9 @@
     <AssemblyName>Sundial</AssemblyName>
     <ApplicationIcon>..\Sundial.Agent\sundial.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Kept light: no background GC thread, and no profiling to recompile code that runs for a moment every few seconds. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 

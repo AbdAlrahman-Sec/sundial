@@ -23,6 +23,7 @@ public partial class PopupWindow : Window
     public PopupWindow()
     {
         InitializeComponent();
+        Ui.HideUntilDrawn(this);
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
         Deactivated += (_, _) => HidePopup();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) HidePopup(); };

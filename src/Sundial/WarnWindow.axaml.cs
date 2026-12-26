@@ -19,6 +19,7 @@ public partial class WarnWindow : Window
     WarnWindow(AppTotal app, DateTime blockAtUtc)
     {
         InitializeComponent();
+        Ui.HideUntilDrawn(this);
         _appId = app.Id;
         _name = app.Name;
         _blockAtUtc = blockAtUtc;

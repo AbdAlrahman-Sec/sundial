@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Ui.HideUntilDrawn(this);
         Load();
         Welcome.IsVisible = Data.Settings().GetValueOrDefault("welcome") == "1";
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
@@ -42,8 +43,7 @@ public partial class MainWindow : Window
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
         _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (!Editing) Reload(); });
-        _live.Start();
-        _refresh.Start();
+        SetTimers();
         Activated += (_, _) =>
         {
             if (Editing) return;
@@ -51,6 +51,20 @@ public partial class MainWindow : Window
             // The agent saves on the focus switch that brought us here; read again once it has.
             DispatcherTimer.RunOnce(() => { if (!Editing) Reload(); }, TimeSpan.FromMilliseconds(400));
         };
+    }
+
+    // Nothing runs while minimized (coming back reloads the page), and the live numbers only while they are on screen.
+    void SetTimers()
+    {
+        bool shown = WindowState != WindowState.Minimized;
+        _refresh.IsEnabled = shown;
+        _live.IsEnabled = shown && _page == "day" && _day == DateTime.Today;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == WindowStateProperty && _refresh != null) SetTimers(); // null: set before the constructor ran
     }
 
     string _page = "day";
@@ -104,6 +118,7 @@ public partial class MainWindow : Window
     // Only the page on screen reads the database.
     void Reload()
     {
+        SetTimers();
         switch (_page)
         {
             case "day": Load(); break;
@@ -274,9 +289,9 @@ public partial class MainWindow : Window
 
     IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;
 
-    void OnPrev(object? sender, RoutedEventArgs e) { _day = _day.AddDays(-1); Load(); }
-    void OnNext(object? sender, RoutedEventArgs e) { _day = _day.AddDays(1); Load(); }
-    void OnToday(object? sender, RoutedEventArgs e) { _day = DateTime.Today; Load(); }
+    void OnPrev(object? sender, RoutedEventArgs e) { _day = _day.AddDays(-1); Reload(); }
+    void OnNext(object? sender, RoutedEventArgs e) { _day = _day.AddDays(1); Reload(); }
+    void OnToday(object? sender, RoutedEventArgs e) { _day = DateTime.Today; Reload(); }
 
     protected override void OnClosed(EventArgs e)
     {

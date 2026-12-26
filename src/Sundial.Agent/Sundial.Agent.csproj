@@ -14,6 +14,7 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredCompilation>true</TieredCompilation>
+    <TieredPGO>false</TieredPGO>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 

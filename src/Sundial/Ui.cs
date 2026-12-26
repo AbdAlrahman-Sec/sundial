@@ -1,13 +1,30 @@
 using System.Runtime.InteropServices;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Microsoft.Win32;
 
 namespace Sundial.App;
 
 // Small helpers shared by the dashboard and the popup.
-public static class Ui
+public static partial class Ui
 {
+    // Windows shows a new window before its first drawing is ready, filled with the user's accent colour. Kept invisible until then.
+    public static void HideUntilDrawn(Window w)
+    {
+        if (w.TryGetPlatformHandle()?.Handle is not { } h) return;
+        void Cloak(int on) => DwmSetWindowAttribute(h, 13, on, sizeof(int)); // DWMWA_CLOAK
+        Cloak(1);
+        w.Opened += (_, _) =>
+        {
+            w.RequestAnimationFrame(_ => w.RequestAnimationFrame(_ => DispatcherTimer.RunOnce(() => Cloak(0), TimeSpan.FromMilliseconds(30))));
+            DispatcherTimer.RunOnce(() => Cloak(0), TimeSpan.FromSeconds(1)); // never stays invisible, whatever happens to the frames
+        };
+    }
+
+    [LibraryImport("dwmapi.dll")] private static partial int DwmSetWindowAttribute(nint hwnd, int attribute, in int value, int size);
+
     static readonly Dictionary<string, Bitmap?> Icons = new();
 
     // App icon from the agent's cache; null means "show letters instead".
