@@ -164,7 +164,7 @@ dotnet build src\Sundial -c Release
 bin\Release\Sundial.Agent.exe
 ```
 
-Open data folder and Quit live in the popup's **⋯** menu; Shift+right-click shows the classic tray menu. The dashboard process stays warm for 5 minutes after its last window closes, so the next click opens instantly.
+Open data folder and Quit live in the popup's **⋯** menu; Shift+right-click shows the classic tray menu. The dashboard process stays ready for about 30 seconds after its last window closes, then frees its memory.
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass). `Sundial.Agent.exe --test-notify` sends one test notification (`--quiet` for the Silent style).
 

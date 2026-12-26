@@ -297,6 +297,8 @@ internal static unsafe class Program
             if (!Tracker.Paused && !_locked)
                 try { _store.SaveOpen(OpenApps(programs.Select(p => p.Name)), now, TimeSpan.FromSeconds(75)); }
                 catch (SqliteException e) { Log(e); }
+            // Left alone, .NET lets about 15 MB of garbage pile up before it cleans. Once a minute costs about a millisecond.
+            if (_ticks % 12 == 0) GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         }
     }
 

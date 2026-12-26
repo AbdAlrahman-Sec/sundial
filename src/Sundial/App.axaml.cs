@@ -10,7 +10,7 @@ namespace Sundial.App;
 public partial class App : Application
 {
     // After the last window is gone the process stays warm this long, so the next tray click is instant.
-    static readonly TimeSpan StayWarm = TimeSpan.FromMinutes(5);
+    static readonly TimeSpan StayWarm = TimeSpan.FromSeconds(30);
 
     static string SettingsFile => Path.Combine(Data.Dir, "theme.txt");
     static IClassicDesktopStyleApplicationLifetime? _desktop;
@@ -29,7 +29,7 @@ public partial class App : Application
             _desktop = desktop;
             if (Program.StartWithWarn) ShowWarn(); else if (Program.StartWithPopup) ShowPopup(); else ShowDashboard();
             Program.Listen();
-            new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => ExitIfIdle()).Start();
+            new DispatcherTimer(TimeSpan.FromSeconds(10), DispatcherPriority.Background, (_, _) => ExitIfIdle()).Start();
         }
         base.OnFrameworkInitializationCompleted();
     }
