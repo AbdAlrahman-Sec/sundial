@@ -4,13 +4,17 @@
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
          xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:uap17="http://schemas.microsoft.com/appx/manifest/uap/windows10/17"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap uap3 desktop rescap">
+         IgnorableNamespaces="uap uap3 uap17 desktop rescap">
   <Identity Name="Sundial.NotReservedYet" Publisher="CN=Sundial test" Version="0.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Sundial</DisplayName>
     <PublisherDisplayName>Abd Alrahman Abd Alfatah</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
+    <!-- An update waits until Sundial next starts, so tracking never stops halfway through a day.
+         shortcut: only Windows 11 24H2 and newer know this. Where an older one closes Sundial to update it, it stays closed until opened or the next sign-in: Windows' restart registration did nothing in our tests. -->
+    <uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>
   </Properties>
   <Resources>
     <Resource Language="en-us" />

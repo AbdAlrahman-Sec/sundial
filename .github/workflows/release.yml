@@ -116,7 +116,7 @@ jobs:
           $p = Get-AppxPackage $id.Name
           $data = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\Sundial"
           $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\Sundial.exe"
-          Start-Process $alias
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Sundial" # as from the Start menu; only that turns the sign-in task on, the alias doesn't
           Check (Wait 30 { AgentIn $p.PackageFullName }) 'opening it starts the tracker'
           Check (Wait 20 { Test-Path "$data\sundial.db" }) 'its data is in its own folder, where other programs can see it'
           Check (Test-Path "$data\marker.txt") 'the history from the download came along'
@@ -137,11 +137,16 @@ jobs:
             Check ($done -and "$(Get-Content code.txt)".Trim() -eq '0') "in the package: $run"
           }
 
-          Start-Sleep 65 # Windows restarts only what ran for a minute
-          Add-AppxPackage second.msix -ForceApplicationShutdown
+          try { Add-AppxPackage second.msix -ForceApplicationShutdown } catch { } # refused: the package asks to wait
+          Check (AgentIn $p.PackageFullName) 'an update leaves the running tracker alone'
+          Add-AppxPackage second.msix -DeferRegistrationWhenPackagesAreInUse
+          Check (AgentIn $p.PackageFullName) 'also one that waits for it'
+          Get-Process Sundial, Sundial.Agent -ErrorAction SilentlyContinue | Stop-Process -Force # the PC restarts
+          Start-Sleep 5
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Sundial"
+          Check (Wait 60 { -not (AgentIn $p.PackageFullName) -and (Get-Process Sundial.Agent -ErrorAction SilentlyContinue) }) 'the next start is the new version'
           $q = Get-AppxPackage $id.Name
-          Check ($q.Version -ne $p.Version) "updated from $($p.Version) to $($q.Version)"
-          Check (Wait 60 { AgentIn $q.PackageFullName }) 'the tracker starts again after an update'
+          Check ($q.Version -ne $p.Version -and (AgentIn $q.PackageFullName)) "updated from $($p.Version) to $($q.Version)"
           Check (Test-Path "$data\marker.txt") 'the data is kept'
           Remove-AppxPackage $q.PackageFullName
           Check (Wait 30 { -not (Get-Process Sundial, Sundial.Agent -ErrorAction SilentlyContinue) }) 'uninstall: Sundial stopped'

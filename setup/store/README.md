@@ -7,7 +7,7 @@ What differs, all decided by `Package.IsStore` in [Package.cs](../../src/Sundial
 - **No admin features:** the Store doesn't accept apps that need admin permission for any part, so **Test** doesn't count frames and **Network** has no **Show speeds**.
 - **Startup:** Windows starts it at sign-in and lists it in its own settings. The **Startup** page shows other programs' switches but can't change them.
 - **Data:** in `%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\Sundial`. Windows deletes it with the app. History from the download is copied in on the first start; uninstall the download first, or both keep starting at sign-in and only one of them counts.
-- **Updates** come from the Store.
+- **Updates** come from the Store. A new version waits until Sundial next starts, usually at the next sign-in. Before Windows 11 24H2 the Store may close Sundial to update it, and then it stays closed until it is opened or the next sign-in.
 
 ## Sending it in
 

@@ -112,11 +112,7 @@ internal static unsafe class Program
         if (!first && !notifyTest) return 0;
 
         _dataDir = Package.DataDir;
-        if (Package.IsStore)
-        {
-            Package.BringHistory(Package.DataDirOf(null), _dataDir);
-            RegisterApplicationRestart(0, 1 | 2 | 8); // the Store closes Sundial to update it: start again after that, but not after a crash, a hang or a restart of the PC
-        }
+        if (Package.IsStore) Package.BringHistory(Package.DataDirOf(null), _dataDir);
         var iconDir = Path.Combine(_dataDir, "icons");
         Directory.CreateDirectory(iconDir);
         bool fresh = !File.Exists(Path.Combine(_dataDir, "sundial.db"));
