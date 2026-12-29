@@ -50,7 +50,19 @@ public static partial class Sites
     // Firefox-family browsers name their address bar differently from Chromium ones.
     public static bool IsGecko(string? exePath) => exePath != null && Gecko.Contains(Path.GetFileName(exePath));
 
-    public static bool IsPrivate(string? title) => title != null && Regex.IsMatch(title, "Private Browsing|InPrivate|Incognito", RegexOptions.IgnoreCase);
+    // Firefox and its relatives end every normal title with their own name after a dash; a private window has more words around the name,
+    // in the browser's language. Edge writes InPrivate in every language.
+    public static bool IsPrivate(string? title, bool gecko = false) => title != null
+        && (PrivateWords().IsMatch(title) || gecko && GeckoName().IsMatch(title) && !GeckoNormal().IsMatch(title));
+
+    // Chrome and its relatives tell only screen readers: their name with a word in brackets right after it, "Google Chrome (Incognito)".
+    // A profile's name comes after a dash instead: "Google Chrome - Sam (Work)".
+    public static bool IsPrivateName(string? name) => name != null && ChromeBrackets().IsMatch(name);
+
+    [GeneratedRegex("Private Browsing|InPrivate|Incognito", RegexOptions.IgnoreCase)] private static partial Regex PrivateWords();
+    [GeneratedRegex("Mozilla Firefox|Firefox Developer Edition|Firefox Nightly|Zen Browser|LibreWolf|Floorp|Waterfox")] private static partial Regex GeckoName();
+    [GeneratedRegex(@"(^|\s[—–-]\s)(Mozilla Firefox|Firefox Developer Edition|Firefox Nightly|Zen Browser|LibreWolf|Floorp|Waterfox)\s*$")] private static partial Regex GeckoNormal();
+    [GeneratedRegex(@"(Google Chrome|Chromium|Brave|Thorium)( Beta| Dev| Canary)?\W{0,2}[(（][^()（）]+[)）]\W?$")] private static partial Regex ChromeBrackets();
 
     // What the address bar shows → the site. Only the host (and, for a few, the start of the path) is looked at; nothing is kept but the name.
     // "hackerone.com/opportunities/all" → "HackerOne" (spelled as in the title), "zajel.najah.edu/x" → "najah.edu", "about:blank" → null.

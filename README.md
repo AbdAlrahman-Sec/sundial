@@ -121,7 +121,7 @@ Nothing is connected until you do it yourself. Add Sundial to your AI app as a l
   { "mcpServers": { "sundial": { "command": "C:\\path\\to\\Sundial.exe", "args": ["--mcp"] } } }
   ```
 
-**Settings → AI apps** shows both lines with your own path filled in, ready to copy. With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundial.exe`.
+**Settings → AI apps** shows both lines with your own path filled in, ready to copy, and has the switch that lets AI apps use Sundial at all. With Setup, the file is at `C:\Users\<you>\AppData\Local\Programs\Sundial\Sundial.exe`.
 
 | It can read | What that is |
 |---|---|
@@ -154,7 +154,7 @@ Two programs, so the part that is always running stays tiny:
 | `Sundial.Agent` | Tray icon. Tracks the app in front (event-driven, no polling), skips idle/locked/sleep time, saves to SQLite once a minute, extracts each app's icon, enforces limits, blocks and focus, watches the PC for the alerts above, and draws the stats overlay. Raw Win32, no UI framework. | Always, about 20 MB private memory and well under 0.1% CPU |
 | `Sundial` | The dashboard (Avalonia). Reads the same database, and for **What changed** the records Windows keeps anyway, only when you open that page or an AI app asks what changed. | Only while its window is open |
 
-Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). Only program paths, names and icons are stored, never window titles. **What changed** stores nothing: it reads Windows' own records each time.
+Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). It holds app and website names with their times, how the PC ran, alerts and your settings, never window titles or web addresses. [PRIVACY.md](PRIVACY.md) lists everything. **What changed** stores nothing: it reads Windows' own records each time.
 
 ## Build and run
 
@@ -175,7 +175,7 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 Releases are not signed, which is why Windows shows the *"Windows protected your PC"* notice the first time.
 
 - **Build:** each download (the Setup program and the zip) is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
-- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC. Separately, if you add Sundial to an AI app yourself (see [Connect an AI app](#connect-an-ai-app-mcp)), that app can read from it how you use this PC, how the PC runs and what changed on it.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The [privacy policy](PRIVACY.md) says what it records, where that is kept, and the three things that leave the PC, each only when you ask for it: the connection check, the check for updates, and an AI app you connect yourself.
 
 ## License
 

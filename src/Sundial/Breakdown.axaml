@@ -39,7 +39,7 @@
       <Border Classes="group" Padding="16,0">
         <Panel>
           <TextBlock Classes="muted" Margin="0,18" TextWrapping="Wrap" IsVisible="{Binding !HasSites}"
-                     Text="No websites yet. Sundial names the site from your browser's window title, and never keeps the page title." />
+                     Text="No websites yet. Sundial saves only the name of the site in your browser's address bar, never the page." />
           <ItemsControl ItemsSource="{Binding Sites}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:SiteRow">

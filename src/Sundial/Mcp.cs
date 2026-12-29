@@ -45,12 +45,13 @@ internal static class Mcp
         using var input = new StreamReader(Console.OpenStandardInput(), utf8);
         using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
         while (input.ReadLine() is { } line)
-            if (line.Length > 0 && Answer(line, changes) is { } reply) output.WriteLine(reply);
+            if (line.Length > 0 && Answer(line, changes, ask: true) is { } reply) output.WriteLine(reply);
         return 0; // the client closed its end
     }
 
     // The reply to one message, or null when it needs none (a notification).
-    public static string? Answer(string line, bool changes = false)
+    // ask: only while the user lets AI apps use Sundial, looked up for every call, so turning it off in Settings holds at once.
+    public static string? Answer(string line, bool changes = false, bool ask = false)
     {
         JsonNode? id = null;
         try
@@ -78,7 +79,7 @@ internal static class Mcp
                         ["annotations"] = new JsonObject { ["readOnlyHint"] = !t.Changes, ["destructiveHint"] = false },
                     }).ToArray()),
                 },
-                "tools/call" => Call(args, changes),
+                "tools/call" => Call(args, changes, ask),
                 _ => null,
             };
             return result == null ? Error(id, -32601, "Method not found: " + method)
@@ -91,7 +92,7 @@ internal static class Mcp
         new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } }.ToJsonString();
 
     // A tool's answer goes back as text holding JSON; what went wrong goes back as text too, for the model to read.
-    static JsonNode Call(JsonObject? p, bool changes)
+    static JsonNode Call(JsonObject? p, bool changes, bool ask)
     {
         string text;
         bool failed = false;
@@ -100,6 +101,7 @@ internal static class Mcp
             var name = p?["name"] is JsonValue n && n.TryGetValue(out string? s) ? s : null;
             var tool = Tools.FirstOrDefault(t => t.Name == name && (changes || !t.Changes)); // a change tool that wasn't offered doesn't exist
             if (tool.Run == null) throw new ArgumentException($"There is no tool named {name}.");
+            if (ask && !Package.Allows(Data.Settings(), "ai")) throw new InvalidOperationException("The user has not let AI apps use Sundial. They can turn it on in Sundial, under Settings, AI apps.");
             text = tool.Run(p?["arguments"] as JsonObject).ToJsonString();
         }
         catch (Exception e) // reading Windows' records can fail in many ways, and none of them may end the connection

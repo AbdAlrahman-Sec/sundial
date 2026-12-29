@@ -120,6 +120,21 @@ public static partial class Agent
     public static void Quit() => Send(WM_QUIT_AGENT);
     public static void Reload() => Send(WM_RELOAD); // re-read settings now (the agent also does once a minute)
 
+    // For the Store version: is the download here too, running or set to start at sign-in? They share names, so only one of them can record.
+    public static bool DownloadToo()
+    {
+        try
+        {
+            var hwnd = FindWindowW("Sundial.Agent.Window", null);
+            if (hwnd != 0 && GetWindowThreadProcessId(hwnd, out var pid) != 0)
+                using (var p = System.Diagnostics.Process.GetProcessById((int)pid))
+                    if (p.MainModule?.FileName is { } exe && !exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // it just ended
+        using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SettingsPage.RunKey);
+        return run?.GetValue("Sundial") is string start && File.Exists(start.Trim('"'));
+    }
+
     static bool? Send(uint msg)
     {
         var hwnd = FindWindowW("Sundial.Agent.Window", null);
@@ -128,4 +143,5 @@ public static partial class Agent
 
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowW(string cls, string? title);
     [LibraryImport("user32.dll")] private static partial nint SendMessageW(nint hwnd, uint msg, nint w, nint l);
+    [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
 }

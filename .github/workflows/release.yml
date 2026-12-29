@@ -109,23 +109,49 @@ jobs:
           & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint first.msix second.msix
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-          # The Setup test above left its data behind, like a user who comes from the download.
+          Set-Content db.py "import sqlite3,sys`nc=sqlite3.connect(sys.argv[1],timeout=20)`nr=c.execute(sys.argv[2]).fetchall()`nc.commit()`nprint(r[0][0] if r else '')"
+          function Ask { $ask | & $alias --mcp | Out-String } # the pipe makes PowerShell wait for the answer
+          function Db($sql) { "$(python db.py "$data\sundial.db" $sql)".Trim() }
+          $ask = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"alerts","arguments":{}}}'
+          $kept = 'select (select count(*) from apps) + (select count(*) from sessions) + (select count(*) from sites) + (select count(*) from system) + (select count(*) from alerts)'
+
+          # First a new user on a clean PC, so the Setup test's data steps aside.
           $old = "$env:LOCALAPPDATA\Sundial"
-          Set-Content "$old\marker.txt" 'from the download'
+          Rename-Item $old Sundial.aside
           Add-AppxPackage first.msix
           $p = Get-AppxPackage $id.Name
           $data = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\Sundial"
           $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\Sundial.exe"
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Sundial"
+          Check (Wait 30 { (AgentIn $p.PackageFullName) -and (Test-Path "$data\sundial.db") }) 'new user: opening it starts the tracker'
+          Start-Sleep 45
+          Check ([bool](Get-Process Sundial -ErrorAction SilentlyContinue)) 'new user: the window stays open'
+          Check ((Db $kept) -eq '0') 'new user: nothing is recorded before the choice'
+          Check ((Ask) -match 'has not let AI apps') 'new user: an AI app gets nothing before it is allowed'
+          Db "insert into settings values ('websites', '0')"
+          Db "insert into settings values ('ai', '1')"
+          Check (Wait 120 { [int](Db $kept) -gt 0 }) 'new user: it records after the choice'
+          Check ((Ask) -match '"id":1.*"isError":false') 'new user: an AI app gets an answer once allowed'
+          Remove-AppxPackage $p.PackageFullName
+          Check (Wait 30 { -not (Get-Process Sundial, Sundial.Agent -ErrorAction SilentlyContinue) -and -not (Test-Path $data) }) 'new user: uninstalled without a trace'
+          Rename-Item "$old.aside" Sundial
+
+          # Then a user who comes from the download, after a first try that was cut short.
+          Set-Content "$old\marker.txt" 'from the download'
+          Add-AppxPackage first.msix
+          New-Item -ItemType Directory $data, "$data.part" -Force | Out-Null
+          Set-Content "$data\theme.txt" dark
+          Set-Content "$data.part\half.txt" half
           Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Sundial" # as from the Start menu; only that turns the sign-in task on, the alias doesn't
           Check (Wait 30 { AgentIn $p.PackageFullName }) 'opening it starts the tracker'
           Check (Wait 20 { Test-Path "$data\sundial.db" }) 'its data is in its own folder, where other programs can see it'
-          Check (Test-Path "$data\marker.txt") 'the history from the download came along'
+          Check ((Test-Path "$data\marker.txt") -and -not (Test-Path "$data.part")) 'the history from the download came along, on the second try'
+          Check ((Get-Item "$data\sundial.db").Length -ge (Get-Item "$old\sundial.db").Length) 'and whole'
           Check (Test-Path "$old\sundial.db") 'the old folder is still there'
           $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($p.PackageFamilyName)\Sundial"
           Check (Wait 20 { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State -eq 2 }) 'it starts at sign-in'
           Check ($null -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Sundial) 'and not a second time through the registry'
-          $reply = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"alerts","arguments":{}}}' | & $alias --mcp
-          Check ("$reply" -match '"id":1' -and "$reply" -match '"result"') 'an AI app gets an answer through the fixed path'
+          Check ((Ask) -match '"id":1.*"result"') 'an AI app gets an answer through the fixed path'
           # Inside the package, as Windows runs it: both self-tests, and one notification (0: a real one, 2: only the old balloon).
           foreach ($run in 'Sundial.Agent.exe --selftest', 'Sundial.exe --selftest', 'Sundial.Agent.exe --test-notify') {
             $exe, $arg = $run -split ' '
@@ -153,6 +179,30 @@ jobs:
           Check (Wait 30 { -not (Test-Path $data) }) 'uninstall: its data is gone'
           Check (Test-Path "$old\sundial.db") "uninstall: the download's data is still there"
           if ($failed) { throw "$($failed.Count) failed: $($failed -join '; ')" }
+      - name: Private windows test
+        if: ${{ !cancelled() }} # its own result, whatever the Store test said
+        shell: powershell
+        run: |
+          # What Sundial makes of real browser windows. Chrome in three languages, because its private windows are named in its own.
+          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          $new = '--no-first-run --no-default-browser-check --user-data-dir='
+          $failed = @(); $n = 0
+          foreach ($t in @($chrome, $new, '', 'site'), @($chrome, $new, '--incognito', 'private'), @($chrome, $new, '--incognito --lang=de', 'private'), @($chrome, $new, '--incognito --lang=ja', 'private'),
+                         @($edge, $new, '', 'site'), @($edge, $new, '--inprivate', 'private'), @($firefox, '-no-remote -profile ', '', 'site'), @($firefox, '-no-remote -profile ', '-private-window', 'private')) {
+            $exe, $profile, $how, $want = $t
+            $dir = (New-Item -ItemType Directory "browser$((++$n))").FullName
+            # Firefox's first-run screens lie over the window and hide its address bar.
+            if ($exe -eq $firefox) { [IO.File]::WriteAllLines("$dir\user.js", [string[]]('user_pref("browser.preonboarding.enabled", false);', 'user_pref("browser.aboutwelcome.enabled", false);')) }
+            Start-Process $exe "$profile`"$dir`" $how https://example.com"
+            $good = if ($want -eq 'site') { 'example\.com\S* .* example\.com$' } else { 'private' }
+            for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1; $saw = (& pub\Sundial\Sundial.Agent.exe --address | Out-String).Trim(); if ($saw -match $good) { break } }
+            $what = "$(Split-Path $exe -Leaf) $how : $saw"
+            if ($saw -match $good) { "ok: $what" } else { "FAILED: $what"; $failed += $what }
+            Get-Process chrome, msedge, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep 1
+          }
+          if ($failed) { throw "$($failed.Count) failed" }
+          exit 0
       - uses: actions/upload-artifact@v7
         with:
           name: Sundial

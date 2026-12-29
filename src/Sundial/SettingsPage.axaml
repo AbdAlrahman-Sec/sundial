@@ -57,6 +57,15 @@
             <Border Classes="row">
               <Grid ColumnDefinitions="*,16,Auto">
                 <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="Record websites" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Counts the time on each site. Sundial reads the browser's address bar and saves only the site's name, never the page. Private windows of Chrome, Edge and Firefox are left out." />
+                </StackPanel>
+                <ToggleSwitch x:Name="Websites" Grid.Column="2" IsCheckedChanged="OnWebsites" />
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel VerticalAlignment="Center">
                   <TextBlock Classes="title" Text="Stats overlay" />
                   <TextBlock Classes="muted" TextWrapping="Wrap"
                              Text="CPU, GPU, VRAM, RAM and temperatures in a small strip on top of everything. In games: only while an app in the Games category is in front. Ctrl+Alt+O shows or hides it any time." />
@@ -154,11 +163,20 @@
         </Border>
       </StackPanel>
 
-      <!-- AI apps: how to connect one. Nothing here is saved or switched on; it only shows what to paste into the app. -->
+      <!-- AI apps: whether they get answers at all, and what to paste into one to connect it. -->
       <StackPanel>
         <TextBlock Classes="h2" Text="AI apps" />
         <Border Classes="group" Padding="16,0">
           <StackPanel>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Let AI apps use Sundial" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Only the ones you connect yourself. Turned off, a connected app gets no data and can't change anything." />
+              </StackPanel>
+              <ToggleSwitch x:Name="Ai" Grid.Column="2" IsCheckedChanged="OnAi" />
+            </Grid>
+          </Border>
           <Border Classes="row">
             <StackPanel>
               <TextBlock Classes="title" Text="Connect an AI app (MCP)" />
@@ -202,6 +220,7 @@
       <StackPanel>
         <TextBlock Classes="h2" Text="About" />
         <Border Classes="group" Padding="16,0">
+          <StackPanel>
           <Border Classes="row">
             <Grid ColumnDefinitions="*,16,Auto">
               <StackPanel VerticalAlignment="Center">
@@ -211,6 +230,16 @@
               <Button x:Name="UpdateButton" Grid.Column="2" Classes="flat" Content="Check for updates" Padding="14,0" Click="OnUpdate" />
             </Grid>
           </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="Privacy" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="What Sundial records, where it is kept, and what leaves this PC." />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="flat" Content="Read the policy" Padding="14,0" Click="OnPrivacy" />
+            </Grid>
+          </Border>
+          </StackPanel>
         </Border>
       </StackPanel>
     </StackPanel>

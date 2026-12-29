@@ -29,12 +29,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         Ui.HideUntilDrawn(this);
         Load();
-        if (Package.IsStore) // it already opens at sign-in, see setup/store
+        var settings = Data.Settings();
+        bool ask = Package.IsStore && !settings.ContainsKey("websites"); // the agent records nothing before this is answered
+        if (ask)
         {
-            WelcomeStartup.Content = "Startup settings";
-            WelcomeText.Text += " It starts when you sign in to Windows.";
+            WelcomeTitle.Text = "What should Sundial record?";
+            WelcomeText.Text = "Sundial counts the time you spend in each app and keeps an eye on this PC. It can also count the time on each website: it reads your browser's address bar and saves only the site's name, never the page. Private windows of Chrome, Edge and Firefox are left out."
+                + " The record stays on this PC. Sundial runs in the background and starts when you sign in to Windows. Nothing is recorded until you choose, and you can change it in Settings.";
+            WelcomeStartup.Content = "Apps only";
+            WelcomeOk.Content = "Apps and websites";
         }
-        Welcome.IsVisible = Data.Settings().GetValueOrDefault("welcome") == "1";
+        Welcome.IsVisible = ask || settings.GetValueOrDefault("welcome") == "1";
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
         YearPage.DayPicked += day => { _day = day; Navigate("day"); };
         AlertsPage.Open += Navigate;
@@ -89,7 +94,7 @@ public partial class MainWindow : Window
 
     void OnWelcomeStartup(object? sender, RoutedEventArgs e)
     {
-        if (Package.IsStore) { StartupPage.OpenWindowsSettings(); return; }
+        if (Package.IsStore) { Choose("0"); return; }
         SettingsPage.SetStartup(true);
         WelcomeStartup.Content = "Opens at sign-in";
         WelcomeStartup.IsEnabled = false;
@@ -97,9 +102,21 @@ public partial class MainWindow : Window
 
     void OnWelcomeDone(object? sender, RoutedEventArgs e)
     {
+        if (Package.IsStore) { Choose("1"); return; }
         SettingsPage.Save("welcome", "0"); // if the agent is busy writing, the card comes back once more
         Welcome.IsVisible = false;
     }
+
+    // The Store version's first card: with the answer saved, the agent starts recording.
+    void Choose(string websites)
+    {
+        if (!SettingsPage.Save("websites", websites)) return; // the agent is busy writing: the card stays for another click
+        SettingsPage.Save("welcome", "0");
+        Agent.Reload();
+        Welcome.IsVisible = false;
+    }
+
+    void OnPrivacy(object? sender, RoutedEventArgs e) => SettingsPage.OpenPrivacy();
 
     void OnNav(object? sender, RoutedEventArgs e)
     {

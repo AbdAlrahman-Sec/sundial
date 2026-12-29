@@ -37,6 +37,7 @@ internal static unsafe class Program
     static nint _hwnd, _trayIcon, _hook;
     static uint _taskbarCreated;
     static bool _locked;
+    static bool _agreed, _sites; // the Store version records nothing until the user chose what, on the dashboard's first card
     static DateTime _lastFlush;
 
     // Limits and alerts
@@ -80,7 +81,7 @@ internal static unsafe class Program
                 {
                     if (p.MainWindowHandle == 0 || ExePathOf((uint)p.Id) is not { } path || !Sites.IsBrowser(path)) continue;
                     var address = AddressBar.ReadOnce(p.MainWindowHandle, Sites.IsGecko(path));
-                    Console.WriteLine($"{p.ProcessName}: {address} → {Sites.FromAddress(address, p.MainWindowTitle) ?? "no site"}");
+                    Console.WriteLine($"{p.ProcessName}: {address} → {(Sites.IsPrivate(p.MainWindowTitle, Sites.IsGecko(path)) ? "private" : Sites.FromAddress(address, p.MainWindowTitle) ?? "no site")}");
                 }
             return 0;
         }
@@ -112,7 +113,16 @@ internal static unsafe class Program
         if (!first && !notifyTest) return 0;
 
         _dataDir = Package.DataDir;
-        if (Package.IsStore) Package.BringHistory(Package.DataDirOf(null), _dataDir);
+        if (Package.IsStore)
+            try { Package.BringHistory(Package.DataDirOf(null), _dataDir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Starting empty would give the history up for good; the next start tries again.
+                Directory.CreateDirectory(_dataDir);
+                Log(e);
+                Toast.Show("Sundial couldn't copy your history", "It is safe in the old folder. Check that the drive has space, then open Sundial again.");
+                return 1;
+            }
         var iconDir = Path.Combine(_dataDir, "icons");
         Directory.CreateDirectory(iconDir);
         bool fresh = !File.Exists(Path.Combine(_dataDir, "sundial.db"));
@@ -196,7 +206,7 @@ internal static unsafe class Program
                 case WM_WTSSESSION_CHANGE:
                     if (wParam == WTS_SESSION_LOCK) { _locked = true; Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); }
                     if (wParam == WTS_SESSION_UNLOCK) { _locked = false; Back(now); }
-                    if (wParam == WTS_REMOTE_CONNECT) Notify(WatchRule.RemoteConnected(DateTime.Now));
+                    if (wParam == WTS_REMOTE_CONNECT && _agreed) Notify(WatchRule.RemoteConnected(DateTime.Now));
                     return 0;
                 case WM_POWERBROADCAST:
                     if (wParam == PBT_APMSUSPEND) { Tracker.GoAway(now, now); SiteTracker.GoAway(now, now); ProjectTracker.GoAway(now, now); Flush(); }
@@ -206,8 +216,8 @@ internal static unsafe class Program
                     Flush();
                     return 1;
                 case WM_TOGGLE_PAUSE:
-                    Tracker.SetPaused(!Tracker.Paused, now);
-                    SiteTracker.SetPaused(Tracker.Paused, now); ProjectTracker.SetPaused(Tracker.Paused, now);
+                    if (!_agreed) OpenUi("dashboard"); // the choice is there
+                    else Pause(!Tracker.Paused);
                     UpdateTip();
                     return Tracker.Paused ? 1 : 0;
                 case WM_QUERY_PAUSE:
@@ -254,6 +264,11 @@ internal static unsafe class Program
 
     static void OnTick(DateTime now)
     {
+        if (!_agreed)
+        {
+            if (now - _lastFlush >= FlushEvery) Flush(); // reads the settings again
+            return;
+        }
         // shortcut: watching a video without touching input counts as away after the idle timeout; upgrade by checking fullscreen/audio.
         var idle = IdleTime();
         if (!Tracker.Away && idle >= _idleAfter) { Tracker.GoAway(now - idle, now); SiteTracker.GoAway(now - idle, now); ProjectTracker.GoAway(now - idle, now); }
@@ -623,15 +638,15 @@ internal static unsafe class Program
         if (hwnd == 0 || ProcessIdOf(hwnd) == (uint)Environment.ProcessId) return false; // our own menu: not a switch
         var before = SiteTracker.CurrentApp;
         string? site = null;
-        if (Sites.IsBrowser(Tracker.CurrentApp))
+        if (_sites && Sites.IsBrowser(Tracker.CurrentApp))
         {
-            AddressBar.Watch(hwnd, Sites.IsGecko(Tracker.CurrentApp));
+            bool gecko = Sites.IsGecko(Tracker.CurrentApp);
+            AddressBar.Watch(hwnd, gecko);
             var title = WindowTitle(hwnd);
-            // shortcut: Chrome's incognito windows have no marker in the title, so they are read like any other; upgrade by checking the window's profile.
-            site = Sites.IsPrivate(title) ? null : AddressBar.Get(hwnd) switch
+            site = Sites.IsPrivate(title, gecko) ? null : AddressBar.Get(hwnd) switch
             {
-                null => null, // not read yet: a moment of no site beats a moment of the wrong one
-                AddressBar.NoBar => Sites.FromTitle(title),
+                null or AddressBar.Private => null, // null: not read yet, and a moment of no site beats a moment of the wrong one
+                AddressBar.NoBar => Sites.FromTitle(title) is { } named && Sites.CategoryOf(named) != null ? named : null, // any other name could be a piece of the page's title
                 var address => Sites.FromAddress(address, title),
             };
         }
@@ -647,7 +662,8 @@ internal static unsafe class Program
         var before = ProjectTracker.CurrentApp;
         string? project = null;
         if (_projects.Count > 0 && Tracker.CurrentApp is { } app && !app.EndsWith(@"\Sundial.exe", StringComparison.OrdinalIgnoreCase)
-            && WindowTitle(hwnd) is var title && !Sites.IsPrivate(title))
+            && (!Sites.IsBrowser(app) || _sites && AddressBar.Get(hwnd) is not (null or AddressBar.Private))
+            && WindowTitle(hwnd) is var title && !Sites.IsPrivate(title, Sites.IsGecko(app)))
             project = ProjectRule.Match(_projects, title, Path.GetFileNameWithoutExtension(app), SiteTracker.CurrentApp)?.ToString();
         ProjectTracker.Focus(project, now);
         return before != ProjectTracker.CurrentApp;
@@ -705,6 +721,10 @@ internal static unsafe class Program
         var keep = _settings.GetValueOrDefault("history_days");
         _settings = _store.LoadSettings();
         if (keep != null && keep != _settings.GetValueOrDefault("history_days")) Prune(); // shortened in Settings: apply now
+        bool agreed = !Package.IsStore || _settings.ContainsKey("websites");
+        if (agreed != _agreed || !agreed) Pause(!agreed);
+        _agreed = agreed;
+        _sites = Package.Allows(_settings, "websites");
         if (int.TryParse(_settings.GetValueOrDefault("idle_minutes"), out var m) && m is >= 1 and <= 60)
             _idleAfter = TimeSpan.FromMinutes(m);
         _watch.Limits = Thresholds.Current = Thresholds.From(_settings);
@@ -713,6 +733,12 @@ internal static unsafe class Program
         Overlay.Corner = _settings.GetValueOrDefault("overlay.corner") ?? "topright";
         if (_overlayMode == "games") _categoryOverrides = _store.CategoryOverrides();
         UpdateOverlay();
+    }
+
+    static void Pause(bool paused)
+    {
+        var now = DateTime.UtcNow;
+        Tracker.SetPaused(paused, now); SiteTracker.SetPaused(paused, now); ProjectTracker.SetPaused(paused, now);
     }
 
     // The stats overlay: always, or only while an app in the Games category is in front (the default).
@@ -883,7 +909,7 @@ internal static unsafe class Program
         DestroyMenu(menu);
 
         if (cmd == CmdOpen) OpenUi("dashboard");
-        else if (cmd == CmdPause) { Tracker.SetPaused(!Tracker.Paused, DateTime.UtcNow); SiteTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); ProjectTracker.SetPaused(Tracker.Paused, DateTime.UtcNow); UpdateTip(); }
+        else if (cmd == CmdPause) PostMessageW(_hwnd, WM_TOGGLE_PAUSE, 0, 0);
         else if (cmd == CmdFolder) Process.Start("explorer.exe", _dataDir)?.Dispose();
         else if (cmd == CmdQuit) DestroyWindow(_hwnd);
     }
