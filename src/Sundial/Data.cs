@@ -17,6 +17,8 @@ public sealed record ProgramUse(string Name, string? IconFile, string Exe, bool 
 public sealed record TempSensor(string Kind, string Name, double Latest, DateTime LatestAt, SysSummary Summary, List<(TimeSpan At, double C)> Points);
 // How the time was spent, not just how much: switches between apps, the longest stretch in one app, the calmest hour.
 public sealed record FocusStats(int Switches, double SwitchesPerHour, TimeSpan Longest, string? LongestApp, DateTime? LongestAt, int? BestHour);
+// One minute: the app most in front (null: none), the site in it, and the averages of what was measured (null: nothing was).
+public sealed record MinuteData(string? App, string? Site, double? Cpu, double? Mem, double? Gpu, double? CpuTemp, double? GpuTemp);
 public sealed record SysSummary(double Average, double Peak, DateTime PeakAt);
 // A limit as set: Minutes a day, or AltMinutes on AltDays (a bit per weekday, see LimitPlan).
 public sealed record LimitSet(int Minutes, bool Block, int AltMinutes, int AltDays);
@@ -810,6 +812,43 @@ public static class Data
         }
         catch (SqliteException) { } // an agent from before system history: no table yet
         return SummarizeSystem(from, raw);
+    }
+
+    // What was recorded in one minute. Asked for one at a time as the line on the Day page moves, so a day is never held in memory.
+    public static MinuteData Minute(DateTime minute)
+    {
+        var m = new MinuteData(null, null, null, null, null, null, null);
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return m;
+            using var cmd = db.CreateCommand();
+            // Nobody stays in one app for a whole day, so looking a day back for its start is enough.
+            string Front(string what, string table, string names, string key) => $"""
+                SELECT {what} FROM {table} s JOIN {names} n ON n.id = s.{key} WHERE s.start_ms < $to AND s.start_ms > $from - 86400000 AND s.end_ms > $from
+                GROUP BY n.id ORDER BY SUM(MIN(s.end_ms, $to) - MAX(s.start_ms, $from)) DESC LIMIT 1;
+                """;
+            cmd.CommandText = Front("n.name, n.path", "sessions", "apps", "app_id") + Front("n.name", "site_sessions", "sites", "site_id") + """
+                SELECT AVG(cpu), AVG(mem), AVG(gpu) FROM system WHERE t_ms >= $from AND t_ms < $to;
+                SELECT MAX(CASE kind WHEN 'cpu' THEN c END), MAX(CASE kind WHEN 'gpu' THEN c END) FROM temps WHERE t_ms >= $from AND t_ms < $to;
+                """;
+            cmd.Parameters.AddWithValue("$from", Ms(minute));
+            cmd.Parameters.AddWithValue("$to", Ms(minute.AddMinutes(1)));
+            using var r = cmd.ExecuteReader();
+            double? Num(int i) => r.IsDBNull(i) ? null : r.GetDouble(i);
+            bool browser = false;
+            if (r.Read()) (m, browser) = (m with { App = r.GetString(0) }, Sites.IsBrowser(r.GetString(1)));
+            r.NextResult();
+            if (r.Read() && browser) m = m with { Site = r.GetString(0) };
+            r.NextResult();
+            if (r.Read()) m = m with { Cpu = Num(0), Mem = Num(1), Gpu = Num(2) };
+            r.NextResult();
+            if (r.Read()) m = m with { CpuTemp = Num(0), GpuTemp = Num(1) };
+            r.Close();
+            if (m.Site != null && Categories.ForSite(m.Site, Overrides(db)) == Categories.Hidden) m = m with { Site = null };
+        }
+        catch (SqliteException) { } // a table that isn't there yet: what was read so far
+        return m;
     }
 
     // Each temperature sensor over a period: latest reading, average and peak, 5-minute averages (At: since `from`).

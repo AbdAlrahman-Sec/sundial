@@ -305,7 +305,33 @@
               <TextBlock Classes="caption" Text="TIMELINE" VerticalAlignment="Center" />
               <TextBlock x:Name="TimelineNote" Grid.Column="1" Classes="muted" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
             </Grid>
-            <local:Timeline x:Name="Timeline" Track="{DynamicResource Fill}" Labels="{DynamicResource Muted}" />
+            <local:Timeline x:Name="Timeline" Track="{DynamicResource Fill}" Labels="{DynamicResource Muted}" Line="{DynamicResource Text}"
+                            FocusLine="{DynamicResource Accent}" />
+            <!-- One minute of the day, where the line is. As high as its hint, so nothing moves when it fills -->
+            <Panel Height="38">
+              <TextBlock x:Name="MomentHint" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                         Text="Move along the timeline to replay the day. Click to hold a minute, then step with the arrow keys." />
+              <Grid x:Name="Moment" ColumnDefinitions="Auto,14,*,16,Auto" IsVisible="False">
+                <TextBlock x:Name="MomentTime" FontSize="20" FontWeight="SemiBold" FontFeatures="tnum" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock x:Name="MomentApp" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock x:Name="MomentNote" Classes="muted" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <ItemsControl x:Name="MomentLoad" Grid.Column="4" VerticalAlignment="Center">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:Fact">
+                      <StackPanel MinWidth="36">
+                        <TextBlock Classes="muted" FontSize="11" Text="{Binding Label}" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding Value}" FontWeight="SemiBold" FontFeatures="tnum" HorizontalAlignment="Right" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Panel>
             <ItemsControl x:Name="TimelineLegend">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>

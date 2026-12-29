@@ -77,6 +77,35 @@ internal static class SelfTest
             new(t9.AddMinutes(20), t9.AddMinutes(25), "Code", "Productivity"), new(t9.AddMinutes(30), t9.AddMinutes(31), "Code", "Productivity")]);
         Check(merged.Count == 3 && merged[0].End == t9.AddMinutes(20) && merged[2].Start == t9.AddMinutes(30));
 
+        // Its line: on whole minutes, within the hours shown, back to the minute held when the pointer leaves, and gone on another day.
+        var strip = new Timeline();
+        DateTime? on = null;
+        strip.Moved += t => on = t;
+        strip.Show(merged, day);
+        strip.Point(t9.AddSeconds(150));
+        bool line1 = on == t9.AddMinutes(2);
+        strip.Point(null);
+        strip.Step(1);
+        line1 &= on == t9;
+        strip.Step(15);
+        strip.Point(t9.AddHours(2));
+        line1 &= on == t9.AddHours(2);
+        strip.Point(null);
+        strip.Show(merged, day);
+        line1 &= on == t9.AddMinutes(15) && strip.At == on;
+        strip.Step(9999);
+        line1 &= on == t9.AddMinutes(179);
+        strip.ToEnd(true);
+        line1 &= on == t9.AddMinutes(30);
+        strip.Point(DateTime.Now.AddHours(1)); // still to come
+        line1 &= on == t9.AddMinutes(30);
+        strip.Show(merged, day.AddDays(-1));
+        Check(line1 && strip.At == null);
+        var quiet = new MinuteData(null, null, 0.1, 0.5, null, null, null);
+        Check(MainWindow.Words(t9.AddMinutes(3), quiet with { App = "Zen", Site = "github.com" }, merged, [new(t9.AddMinutes(1.5), TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(25), 0, false, [])],
+                  [new(t9.AddMinutes(4), "cpu", "Your PC is busy", "")]) == ("Zen · github.com", "Focus session, minute 2 of 25 · 09:04 Your PC is busy · In front 09:00 – 09:20, 20m")
+              && MainWindow.Words(t9.AddMinutes(27), quiet, merged, [], []) == ("Away from the PC", "") && MainWindow.Words(t9.AddMinutes(27), quiet with { Mem = null }, merged, [], []).App == "Nothing recorded");
+
         Array.Clear(h);
         added = Data.AddToHours(day.AddHours(-1), day.AddHours(0.5), day, h); // started the evening before
         Check(h[0] == 30 && added == 30);

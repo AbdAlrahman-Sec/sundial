@@ -38,11 +38,11 @@ public partial class MainWindow : Window
         BlocksPage.Open += Navigate;
         Breakdown.SeeSites += () => Navigate("sites");
         LimitButton.Changed += Reload;
-        Timeline.Hovered += s => TimelineNote.Text = s == null ? _timelineSpan
-            : $"{s.App} · {s.Start:HH:mm} – {s.End:HH:mm} · {Ui.Format(s.End - s.Start)}";
+        Timeline.Moved += ShowMoment;
+        foreach (var line in new[] { CpuLine, MemLine, GpuLine }) line.Moved += at => Timeline.Point(at is { } t ? _day + t : null);
 
         _live = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Sample());
-        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (!Editing) Reload(); });
+        _refresh = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (!Editing) Reload(); GiveBack(); });
         SetTimers();
         Activated += (_, _) =>
         {
@@ -64,7 +64,19 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == WindowStateProperty && _refresh != null) SetTimers(); // null: set before the constructor ran
+        if (e.Property != WindowStateProperty || _refresh == null) return; // null: set before the constructor ran
+        SetTimers();
+        if (WindowState == WindowState.Minimized) GiveBack();
+    }
+
+    long _allocated;
+
+    // .NET keeps memory it is done with for later, 20 to 40 MB after some use of the window. Handing it back takes about 30 ms, so only when 10 MB or more was used since.
+    void GiveBack()
+    {
+        if (GC.GetTotalAllocatedBytes() - _allocated < 10 << 20) return;
+        GC.Collect(2, GCCollectionMode.Aggressive);
+        _allocated = GC.GetTotalAllocatedBytes();
     }
 
     string _page = "day";
@@ -206,10 +218,12 @@ public partial class MainWindow : Window
             arrow == "" ? null : Geometry.Parse(arrow), hours, facts, apps, apps.Count > 0, alerts, alerts.Count > 0,
             alerts.Count == 0 ? "Alerts" : $"Alerts · {alerts.Count}", _day < DateTime.Today);
         DayBreakdown.Show(d.Apps, d.Sites ?? []);
-        ShowTimeline(d.Timeline ?? []);
+        _focus = Data.FocusHistory(500).Where(s => s.Start.Date == _day).ToList();
+        ShowTimeline(d.Timeline ?? [], d.Alerts);
         ShowGoals(d);
         ShowProjects(d);
         ShowSystem(today);
+        ShowMoment(Timeline.At);
     }
 
     // Each goal's progress on the day shown.
@@ -218,7 +232,7 @@ public partial class MainWindow : Window
         var goals = Data.Goals();
         GoalsCard.IsVisible = goals.Count > 0;
         if (goals.Count == 0) return;
-        var focus = Data.FocusHistory(500).Where(s => s.Start.Date == _day).Sum(s => s.Length.TotalMinutes);
+        var focus = _focus.Sum(s => s.Length.TotalMinutes);
         DayGoals.ItemsSource = goals.Select(g =>
         {
             var done = Data.GoalDone(g, d, focus);
@@ -240,18 +254,64 @@ public partial class MainWindow : Window
                 x.m < 1 ? "–" : Ui.Format(TimeSpan.FromMinutes(x.m)))).ToList();
     }
 
-    string _timelineSpan = "";
+    List<Stretch> _stretches = [];
+    List<AlertItem> _alerts = [];
+    List<FocusSession> _focus = [];
 
-    void ShowTimeline(List<Stretch> stretches)
+    void ShowTimeline(List<Stretch> stretches, List<AlertItem> alerts)
     {
+        (_stretches, _alerts) = (stretches, alerts);
         TimelineCard.IsVisible = stretches.Count > 0;
-        Timeline.Show(stretches, _day);
-        _timelineSpan = stretches.Count == 0 ? "" : $"{stretches[0].Start:HH:mm} – {stretches.Max(s => s.End):HH:mm}";
-        TimelineNote.Text = _timelineSpan;
+        Timeline.Show(stretches, _day, _focus.Select(f => (f.Start, f.Start + f.Length)).ToList(), alerts.Select(a => a.Time).ToList());
+        TimelineNote.Text = stretches.Count == 0 ? "" : $"{stretches[0].Start:HH:mm} – {stretches.Max(s => s.End):HH:mm}";
         TimelineLegend.ItemsSource = stretches.GroupBy(s => s.Category)
             .Select(g => (Name: g.Key, Time: g.Aggregate(TimeSpan.Zero, (t, s) => t + (s.End - s.Start))))
             .OrderByDescending(c => c.Time)
-            .Select(c => new LegendItem(c.Name, Categories.ColorOf(c.Name), Ui.Format(c.Time))).ToList();
+            .Select(c => new LegendItem(c.Name, Categories.ColorOf(c.Name), Ui.Format(c.Time)))
+            .Concat(_focus.Count == 0 ? [] : [new LegendItem("Focus sessions", Brush("Accent") ?? Brushes.Gray, Ui.Format(TimeSpan.FromMinutes(_focus.Sum(f => f.Length.TotalMinutes))))])
+            .Concat(alerts.Count == 0 ? [] : [new LegendItem("Alerts", Brush("Muted") ?? Brushes.Gray, $"{alerts.Count}")]).ToList();
+    }
+
+    // The minute the line is on: in words under the timeline, and marked on each of the charts.
+    void ShowMoment(DateTime? at)
+    {
+        MomentHint.IsVisible = at == null;
+        Moment.IsVisible = at != null;
+        if (at is not { } t)
+        {
+            CpuLine.Mark = MemLine.Mark = GpuLine.Mark = null;
+            Timeline.Spoken = "";
+            return;
+        }
+        var m = Data.Minute(t);
+        var (app, note) = Words(t, m, _stretches, _focus, _alerts);
+        (MomentTime.Text, MomentApp.Text, MomentNote.Text) = ($"{t:HH:mm}", app, note);
+        static string Load(double? v) => v is { } x ? $"{x * 100:0}%" : "–";
+        List<Fact> load = [new("CPU", Load(m.Cpu), default), new("Memory", Load(m.Mem), default), new("GPU", Load(m.Gpu), default)];
+        bool roomy = Timeline.Bounds.Width > 600; // in a small window the app's name needs the room more
+        if (roomy && m.CpuTemp is { } c) load.Add(new("CPU temp", $"{c:0}°", default));
+        if (roomy && m.GpuTemp is { } g) load.Add(new("GPU temp", $"{g:0}°", default));
+        MomentLoad.ItemsSource = load;
+        (TimeSpan, string)? Mark(double? v) => v == null ? null : (t.TimeOfDay, $"{t:HH:mm} · {Load(v)}");
+        (CpuLine.Mark, MemLine.Mark, GpuLine.Mark) = (Mark(m.Cpu), Mark(m.Mem), Mark(m.Gpu));
+        Timeline.Spoken = string.Join(", ", load.Select(f => $"{f.Label} {f.Value}").Prepend(note).Prepend(app).Prepend($"{t:HH:mm}").Where(s => s != ""));
+    }
+
+    // Who was in front in that minute, and what else belongs to it: a focus session, an alert within two minutes, and since when the app was there.
+    public static (string App, string Note) Words(DateTime t, MinuteData m, List<Stretch> stretches, List<FocusSession> focus, List<AlertItem> alerts)
+    {
+        var notes = new List<string>();
+        if (focus.Find(f => f.Start < t.AddMinutes(1) && f.Start + f.Length > t) is { } f)
+            notes.Add($"Focus session, minute {Math.Clamp((int)(t - f.Start).TotalMinutes + 1, 1, (int)f.Planned.TotalMinutes)} of {f.Planned.TotalMinutes:0}");
+        if (alerts.Where(a => (a.Time - t).Duration() <= TimeSpan.FromMinutes(2)).MinBy(a => (a.Time - t).Duration()) is { } alert) notes.Add($"{alert.Time:HH:mm} {alert.Title}");
+        if (m.App == null)
+        {
+            if (m.Mem == null) notes.Add("The PC was off or asleep, or Sundial wasn't running");
+            return (m.Mem == null ? "Nothing recorded" : "Away from the PC", string.Join(" · ", notes));
+        }
+        if (stretches.Where(s => s.App == m.App && s.Start < t.AddMinutes(1) && s.End > t).MaxBy(s => s.End - s.Start) is { } s)
+            notes.Add($"In front {s.Start:HH:mm} – {s.End:HH:mm}, {Ui.Format(s.End - s.Start)}");
+        return (m.Site == null ? m.App : $"{m.App} · {m.Site}", string.Join(" · ", notes));
     }
 
     // The whole day's CPU, memory and GPU from the agent's samples. Today the big numbers stay live (Sample); other days show the average.

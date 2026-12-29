@@ -20,10 +20,21 @@ public sealed class DayLine : Control
     // How the hover label reads a value: "percent" (0..1) or "celsius" (stored as (c - 20) / 80).
     public string Unit { get => GetValue(UnitProperty); set => SetValue(UnitProperty, value); }
 
-    double? _hoverX;
+    TimeSpan? _hover;
 
-    protected override void OnPointerMoved(PointerEventArgs e) { _hoverX = e.GetPosition(this).X; InvalidateVisual(); }
-    protected override void OnPointerExited(PointerEventArgs e) { _hoverX = null; InvalidateVisual(); }
+    // Lines that move together: the time under the pointer goes to whoever listens, and Mark says what to show and where.
+    public event Action<TimeSpan?>? Moved;
+    public (TimeSpan At, string Text)? Mark { get; set { field = value; InvalidateVisual(); } }
+
+    protected override void OnPointerMoved(PointerEventArgs e) => Hover(TimeSpan.FromDays(Math.Clamp(e.GetPosition(this).X / Math.Max(1, Bounds.Width), 0, 0.99999)));
+    protected override void OnPointerExited(PointerEventArgs e) => Hover(null);
+
+    void Hover(TimeSpan? at)
+    {
+        if (Moved != null) { Moved(at); return; }
+        _hover = at;
+        InvalidateVisual();
+    }
 
     public string Label(double value) => Unit == "celsius" ? $"{value * 80 + 20:0}°" : $"{value * 100:0}%";
 
@@ -43,6 +54,8 @@ public sealed class DayLine : Control
     public IBrush? Track { get => GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
 
     static readonly TimeSpan Gap = TimeSpan.FromMinutes(12);
+    StreamGeometry? _curve; // kept while only the mark moves: drawing it is quick, working it out is not
+    (object? Points, Size Size) _curveOf;
     // At: time since the day's midnight.
     public void Show(IReadOnlyList<(TimeSpan At, double Value)> points) => Points = points;
 
@@ -55,9 +68,10 @@ public sealed class DayLine : Control
         if (_points.Count == 0 || Stroke == null) return;
 
         Point At((TimeSpan At, double Value) p) => new(p.At.TotalHours / 24 * w, pad + (1 - Math.Clamp(p.Value, 0, 1)) * (h - 2 * pad));
-        var geo = new StreamGeometry();
-        using (var g = geo.Open())
+        if (_curve == null || _curveOf != (_points, Bounds.Size))
         {
+            (_curve, _curveOf) = (new StreamGeometry(), (_points, Bounds.Size));
+            using var g = _curve.Open();
             for (int i = 0; i < _points.Count; i++)
             {
                 bool start = i == 0 || _points[i].At - _points[i - 1].At > Gap;
@@ -73,15 +87,15 @@ public sealed class DayLine : Control
             }
             g.EndFigure(false);
         }
-        ctx.DrawGeometry(null, new Pen(Stroke, 1.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round), geo);
+        ctx.DrawGeometry(null, new Pen(Stroke, 1.4, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round), _curve);
 
-        // Under the pointer: a dot on the line and its time and value beside it.
-        if (_hoverX is not { } x || w <= 0 || Nearest(_points, TimeSpan.FromHours(Math.Clamp(x / w, 0, 1) * 24)) is not { } n) return;
+        // Under the pointer, or where it is marked: a dot on the line and its time and value beside it.
+        if ((Mark?.At ?? _hover) is not { } at || w <= 0 || Nearest(_points, at) is not { } n) return;
         var pt = At(_points[n]);
         var text = Track ?? Stroke;
         ctx.DrawLine(new Pen(text, 0.5), new Point(pt.X, 0), new Point(pt.X, h));
         ctx.DrawEllipse(Stroke, null, pt, 3, 3);
-        var label = new FormattedText($"{DateTime.Today.Add(_points[n].At):HH:mm} · {Label(_points[n].Value)}",
+        var label = new FormattedText(Mark?.Text ?? $"{DateTime.Today.Add(_points[n].At):HH:mm} · {Label(_points[n].Value)}",
             System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, weight: FontWeight.SemiBold), 11, Stroke);
         double lx = pt.X + 6 + label.Width > w ? pt.X - 6 - label.Width : pt.X + 6;
         ctx.DrawText(label, new Point(lx, Math.Max(0, pt.Y - label.Height - 2)));

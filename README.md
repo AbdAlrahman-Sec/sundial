@@ -37,7 +37,7 @@ Left-click the tray icon to open the dashboard, right-click for the popup (today
 The pictures show made-up data.
 
 **Overview**
-- **Day:** screen time by hour, a timeline, most used apps, goals, projects, live CPU/memory/GPU and the day's alerts. Browse back day by day.
+- **Day:** screen time by hour, a timeline you can replay minute by minute (the app or website in front, the load, the temperature, focus sessions and alerts), most used apps, goals, projects, live CPU/memory/GPU and the day's alerts. Browse back day by day.
 - **Week:** a bar per day (click one to open it), most used apps, daily average, the change from last week and time per project. The week starts on the day set in Windows' region settings.
 - **Year:** the whole year at a glance.
 
