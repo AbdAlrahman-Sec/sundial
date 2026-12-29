@@ -25,6 +25,12 @@ public partial class SettingsPage : UserControl
         DataPath.Text = Data.Dir;
         VersionText.Text = $"Sundial {Mine.ToString(3)}";
         ShowMcp();
+        if (!Package.IsStore) return;
+        Startup.IsVisible = UpdateButton.IsVisible = false;
+        StartupWindows.IsVisible = true;
+        StartupText.Text = "Sundial starts when you sign in to Windows. Turn that off or on in Windows Settings.";
+        UpdateText.Text = "Updates come through the Microsoft Store.";
+        ExportText.Text += " Uninstalling Sundial deletes its data, so back up first if you want to keep it.";
     }
 
     // What to paste into an AI app to connect it: Claude Code's command, or the settings-file entry most other apps take.
@@ -34,7 +40,7 @@ public partial class SettingsPage : UserControl
 
     void ShowMcp(object? sender = null, RoutedEventArgs? e = null)
     {
-        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
+        var exe = Package.IsStore ? Package.Alias : Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sundial.exe");
         bool changes = McpChanges.IsChecked == true;
         McpCodeCopy.Tag = McpCode.Text = McpSetup(exe, changes, json: false);
         McpJsonCopy.Tag = McpJson.Text = McpSetup(exe, changes, json: true);
@@ -90,6 +96,8 @@ public partial class SettingsPage : UserControl
         if (_loading) return;
         SetStartup(Startup.IsChecked == true);
     }
+
+    void OnStartupWindows(object? sender, RoutedEventArgs e) => StartupPage.OpenWindowsSettings();
 
     public static void SetStartup(bool on)
     {

@@ -42,7 +42,7 @@ public static class Data
 {
     // SUNDIAL_DATA points the dashboard at another folder: made-up data for screenshots, or a copy to try things on.
     public static readonly string Dir = Environment.GetEnvironmentVariable("SUNDIAL_DATA") is { Length: > 0 } other ? other
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
+        : Package.DataDir;
     public static string IconDir => Path.Combine(Dir, "icons");
 
     public static DayData Load(DateTime day)

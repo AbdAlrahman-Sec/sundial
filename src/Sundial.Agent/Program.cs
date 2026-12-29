@@ -96,7 +96,7 @@ internal static unsafe class Program
         }
         if (args.Contains("--open")) // dev check: the apps that count as open right now
         {
-            using (var st = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial", "sundial.db"), p => (p, null)))
+            using (var st = new Store(Path.Combine(Package.DataDir, "sundial.db"), p => (p, null)))
                 _appsByExe = st.AppsByExe();
             foreach (var path in OpenApps(Sampler.Sample(DateTime.UtcNow).Select(p => p.Name)).Select(Store.Key).Distinct(StringComparer.OrdinalIgnoreCase))
                 Console.WriteLine(path);
@@ -111,7 +111,8 @@ internal static unsafe class Program
         using var single = new Mutex(true, @"Local\Sundial.Agent", out bool first);
         if (!first && !notifyTest) return 0;
 
-        _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sundial");
+        _dataDir = Package.DataDir;
+        if (Package.IsStore) Package.BringHistory(Package.DataDirOf(null), _dataDir);
         var iconDir = Path.Combine(_dataDir, "icons");
         Directory.CreateDirectory(iconDir);
         bool fresh = !File.Exists(Path.Combine(_dataDir, "sundial.db"));

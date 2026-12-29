@@ -29,6 +29,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Ui.HideUntilDrawn(this);
         Load();
+        if (Package.IsStore) // it already opens at sign-in, see setup/store
+        {
+            WelcomeStartup.Content = "Startup settings";
+            WelcomeText.Text += " It starts when you sign in to Windows.";
+        }
         Welcome.IsVisible = Data.Settings().GetValueOrDefault("welcome") == "1";
         WeekPage.DayPicked += day => { _day = day; Navigate("day"); };
         YearPage.DayPicked += day => { _day = day; Navigate("day"); };
@@ -84,6 +89,7 @@ public partial class MainWindow : Window
 
     void OnWelcomeStartup(object? sender, RoutedEventArgs e)
     {
+        if (Package.IsStore) { StartupPage.OpenWindowsSettings(); return; }
         SettingsPage.SetStartup(true);
         WelcomeStartup.Content = "Opens at sign-in";
         WelcomeStartup.IsEnabled = false;

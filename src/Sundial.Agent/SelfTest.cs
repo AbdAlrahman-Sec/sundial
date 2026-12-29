@@ -405,6 +405,22 @@ internal static class SelfTest
             Thread.Sleep(200);
             Check(procs.Sample(DateTime.UtcNow).Any(p => p.Name.Equals("Sundial.Agent.exe", StringComparison.OrdinalIgnoreCase) && p.Mem > 0), "process sampler");
 
+            // The Store version: only a package that holds this very program is ours, and history from the download is brought along once.
+            Check(Package.Owns(@"C:\Program Files\WindowsApps\Sundial_1.0.0.0_x64__abc", @"c:\program files\windowsapps\Sundial_1.0.0.0_x64__abc\")
+                  && !Package.Owns(@"C:\Program Files\WindowsApps\Claude_1.0.0.0_x64__abc", @"C:\Sundial\") && !Package.Owns(null, @"C:\Sundial\"), "package: ours or another app's");
+            Check(Package.DataDirOf("Sundial_abc").EndsWith(@"\Packages\Sundial_abc\LocalCache\Local\Sundial") && Package.DataDirOf(null).EndsWith(@"\Local\Sundial"), "package: data folder");
+            string was = Path.Combine(tmp, "was"), now = Path.Combine(tmp, "now");
+            Directory.CreateDirectory(Path.Combine(was, "icons"));
+            Package.BringHistory(was, now);
+            Check(!Directory.Exists(now), "history: nothing to bring");
+            foreach (var f in new[] { "sundial.db", "sundial.db-wal", "sundial.db-shm", @"icons\a.png" }) File.WriteAllText(Path.Combine(was, f), "old");
+            Package.BringHistory(was, now);
+            Check(File.ReadAllText(Path.Combine(now, "sundial.db")) == "old" && File.Exists(Path.Combine(now, "sundial.db-wal")) && File.Exists(Path.Combine(now, @"icons\a.png"))
+                  && Directory.GetFiles(now).Length == 2 && File.Exists(Path.Combine(was, "sundial.db")), "history: brought along whole, the old folder kept");
+            File.WriteAllText(Path.Combine(now, "sundial.db"), "new");
+            Package.BringHistory(was, now);
+            Check(File.ReadAllText(Path.Combine(now, "sundial.db")) == "new", "history: never brought over newer data");
+
             var png = Png.Encode(1, 1, [255, 0, 0, 255]);
             Check(png.AsSpan(png.Length - 4).SequenceEqual(new byte[] { 0xAE, 0x42, 0x60, 0x82 }), "png crc");
 

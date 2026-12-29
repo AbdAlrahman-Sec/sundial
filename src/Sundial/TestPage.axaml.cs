@@ -59,6 +59,11 @@ public partial class TestPage : UserControl
     public TestPage()
     {
         InitializeComponent();
+        if (Package.IsStore) // counting frames needs admin permission
+        {
+            AdminNote.IsVisible = false;
+            Intro.Text = Intro.Text!.Replace("memory, temperatures and frame rate", "memory and temperatures");
+        }
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => Tick());
     }
 
@@ -105,6 +110,7 @@ public partial class TestPage : UserControl
                 new("Graphics card", s?.Gpu is { } g ? Pct(g) : "–", s?.GpuT is { } gt ? $"busy · {gt:0}°" : "busy"),
                 new("Memory", s != null ? $"{s.AppMem:0.0} GB" : "–", s != null ? $"PC: {s.Mem:0.0} of {s.MemTotal:0} GB" : ""),
             ];
+            if (Package.IsStore) live.RemoveAt(0);
         }
 
         var stats = new List<TestStat>();
@@ -115,7 +121,7 @@ public partial class TestPage : UserControl
         {
             resultTitle = $"{shown.App.ToUpperInvariant()} · {Ui.DayName(shown.When.Date).ToUpperInvariant()}, {shown.When:HH:mm}";
             verdict = shown.Verdict;
-            fpsNote = shown.FpsError;
+            fpsNote = Package.IsStore ? null : shown.FpsError;
             var s = shown.Samples.Count > 30 ? shown.Samples.Where(x => x.T > 10).ToList() : shown.Samples; // as the agent's analysis
             if (s.Count > 0)
             {
@@ -129,6 +135,7 @@ public partial class TestPage : UserControl
                     new("Graphics card", gpus.Count > 0 ? Pct(gpus.Average()) : "–", "busy, on average" + (gpuT is { } g ? $"\npeak {g:0}°" : "")),
                     new("Memory", $"{s.Max(x => x.AppMem):0.0} GB", $"used by {shown.App}\nwhole PC: {peak.Mem:0.0} of {peak.MemTotal:0} GB"),
                 ];
+                if (Package.IsStore && shown.Fps == null) stats.RemoveAt(0); // one brought along from the download can have it
             }
             findings = shown.Findings.Select((f, i) => new TestFinding(f.Title, f.Detail, Icon(f.Level), Color(f.Level), new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
         }
@@ -244,7 +251,7 @@ public partial class TestPage : UserControl
         _problem = null;
         try
         {
-            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
+            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = !Package.IsStore, Verb = Package.IsStore ? "" : "runas" })?.Dispose(); }
             catch (Win32Exception x) when (x.NativeErrorCode == 1223) // the admin prompt was declined
             { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false })?.Dispose(); }
         }

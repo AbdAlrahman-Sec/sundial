@@ -31,7 +31,7 @@
       <!-- Pick an open app and start. -->
       <StackPanel IsVisible="{Binding Picking}">
         <TextBlock Classes="h2" Text="Test a game or app" />
-        <TextBlock Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
+        <TextBlock x:Name="Intro" Classes="muted" Margin="4,-4,4,10" TextWrapping="Wrap"
                    Text="Open it, pick it here and start, then use it as you normally would. Sundial watches the processor, graphics card, memory, temperatures and frame rate, then tells you what held it back." />
         <Border Classes="group" Padding="16,0">
           <StackPanel>
@@ -76,7 +76,7 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <TextBlock Classes="muted" FontSize="12" Margin="4,10,4,0" TextWrapping="Wrap"
+        <TextBlock x:Name="AdminNote" Classes="muted" FontSize="12" Margin="4,10,4,0" TextWrapping="Wrap"
                    Text="When the test starts, Windows asks for admin permission so Sundial can count frames. Say no and the test still runs, without FPS." />
         <TextBlock Classes="muted over" FontSize="12" Margin="4,6,4,0" TextWrapping="Wrap" Text="{Binding Problem}"
                    IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

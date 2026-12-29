@@ -66,7 +66,7 @@
       <StackPanel>
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Classes="h2" Text="Connected to the internet now" />
-          <Button Grid.Column="1" Classes="link" Content="{Binding SpeedButton}" Click="OnSpeeds" VerticalAlignment="Top" />
+          <Button x:Name="Speeds" Grid.Column="1" Classes="link" Content="{Binding SpeedButton}" Click="OnSpeeds" VerticalAlignment="Top" />
         </Grid>
         <Border Classes="group" Padding="16,6">
           <Panel>
