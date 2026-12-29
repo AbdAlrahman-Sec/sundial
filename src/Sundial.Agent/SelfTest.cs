@@ -285,6 +285,18 @@ internal static class SelfTest
             })
                 Check(Sites.FromAddress(address, title) == site, $"address: {address} → {Sites.FromAddress(address, title) ?? "null"}");
 
+            // Private windows, in the browser's own language: Firefox by its title, Chrome by the name it gives screen readers.
+            foreach (var window in new[] { "Bank — Mozilla Firefox Private Browsing", "Bank — Mozilla Firefox Privater Modus", "Bank — Navigation privée de Mozilla Firefox", "Приватный просмотр Mozilla Firefox",
+                                      "Bank — Mozilla Firefox — tryb prywatny", "Bank — Mozilla Firefox-privénavigatie", "Bank — Zen Browser プライベートブラウジング" })
+                Check(Sites.IsPrivate(window, gecko: true), "private: " + window);
+            foreach (var window in new[] { "Bank — Mozilla Firefox", "Mozilla Firefox", "Download Mozilla Firefox — Mozilla Firefox", "(66) a - b — Zen Browser", "Seite – Mozilla Firefox", "Some other window", "" })
+                Check(!Sites.IsPrivate(window, gecko: true), "not private: " + window);
+            Check(!Sites.IsPrivate("Download Mozilla Firefox for Windows - Google Chrome"), "not private: Firefox's page in Chrome");
+            foreach (var window in new[] { "Bank - Google Chrome (Incognito)", "Bank - Google Chrome (anonym)", "Bank - Google Chrome（シークレット モード）", "„Bank - Google Chrome“ (Inkognito)", "Bank - Brave (Private)", "Bank - Google Chrome Beta (Incognito)" })
+                Check(Sites.IsPrivateName(window), "private name: " + window);
+            foreach (var window in new[] { "Bank - Google Chrome", "Bank - Google Chrome - Sam (Work)", "Guide to Google Chrome (2026) - Google Chrome", null })
+                Check(!Sites.IsPrivateName(window), "not a private name: " + window);
+
             Check(Sites.IsBrowser(@"C:\Program Files\Zen Browser\zen.exe") && !Sites.IsBrowser(@"C:\x\msedgewebview2.exe"), "browsers");
             Check(Sites.CategoryOf("youtube") == "Entertainment" && Sites.CategoryOf("nope") == null, "site category");
 
@@ -417,9 +429,17 @@ internal static class SelfTest
             Package.BringHistory(was, now);
             Check(File.ReadAllText(Path.Combine(now, "sundial.db")) == "old" && File.Exists(Path.Combine(now, "sundial.db-wal")) && File.Exists(Path.Combine(now, @"icons\a.png"))
                   && Directory.GetFiles(now).Length == 2 && File.Exists(Path.Combine(was, "sundial.db")), "history: brought along whole, the old folder kept");
+            // Cut short last time, with a theme already picked: starts over, and nothing of the old try stays.
+            Directory.Move(now, now + ".part");
+            File.WriteAllText(Path.Combine(now + ".part", "half"), "");
+            Directory.CreateDirectory(now);
+            File.WriteAllText(Path.Combine(now, "theme.txt"), "dark");
+            Package.BringHistory(was, now);
+            Check(Directory.GetFiles(now).Length == 2 && File.Exists(Path.Combine(now, "sundial.db")) && !Directory.Exists(now + ".part"), "history: brought along on the second try");
             File.WriteAllText(Path.Combine(now, "sundial.db"), "new");
             Package.BringHistory(was, now);
             Check(File.ReadAllText(Path.Combine(now, "sundial.db")) == "new", "history: never brought over newer data");
+            Check(Package.Allows(new() { ["ai"] = "1" }, "ai") && !Package.Allows(new() { ["ai"] = "0" }, "ai") && Package.Allows([], "ai") != Package.IsStore, "asked first in the Store version");
 
             var png = Png.Encode(1, 1, [255, 0, 0, 255]);
             Check(png.AsSpan(png.Length - 4).SequenceEqual(new byte[] { 0xAE, 0x42, 0x60, 0x82 }), "png crc");

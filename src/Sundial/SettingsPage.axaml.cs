@@ -12,7 +12,7 @@ namespace Sundial.App;
 // Settings live in the agent's database (it re-reads them once a minute); the theme stays a UI-only file.
 public partial class SettingsPage : UserControl
 {
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static string AgentExe => Path.Combine(AppContext.BaseDirectory, "Sundial.Agent.exe");
     bool _loading;
     const string Latest = "https://github.com/AbdAlrahman-Sec/sundial/releases/latest";
@@ -28,7 +28,7 @@ public partial class SettingsPage : UserControl
         if (!Package.IsStore) return;
         Startup.IsVisible = UpdateButton.IsVisible = false;
         StartupWindows.IsVisible = true;
-        StartupText.Text = "Sundial starts when you sign in to Windows. Turn that off or on in Windows Settings.";
+        StartupText.Text = "Windows Settings, under Startup, decides whether Sundial starts when you sign in.";
         UpdateText.Text = "Updates come through the Microsoft Store.";
         ExportText.Text += " Uninstalling Sundial deletes its data, so back up first if you want to keep it.";
     }
@@ -66,6 +66,8 @@ public partial class SettingsPage : UserControl
         foreach (var c in Themes.Children) c.Classes.Set("on", (c as Button)?.Tag as string == App.Theme);
         var keep = s.GetValueOrDefault("history_days", "90");
         foreach (var c in History.Children) c.Classes.Set("on", (c as Button)?.Tag as string == keep);
+        Websites.IsChecked = Package.Allows(s, "websites");
+        Ai.IsChecked = Package.Allows(s, "ai");
         ShowOverlay(s.GetValueOrDefault("overlay", "games"), s.GetValueOrDefault("overlay.corner", "topright"));
         _loading = false;
     }
@@ -96,6 +98,22 @@ public partial class SettingsPage : UserControl
         if (_loading) return;
         SetStartup(Startup.IsChecked == true);
     }
+
+    void OnWebsites(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (Save("websites", Websites.IsChecked == true ? "1" : "0")) Agent.Reload();
+        else Load(); // not saved: show what holds
+    }
+
+    void OnAi(object? sender, RoutedEventArgs e)
+    {
+        if (!_loading && !Save("ai", Ai.IsChecked == true ? "1" : "0")) Load();
+    }
+
+    void OnPrivacy(object? sender, RoutedEventArgs e) => OpenPrivacy();
+    public static void OpenPrivacy() =>
+        Process.Start(new ProcessStartInfo("https://github.com/AbdAlrahman-Sec/sundial/blob/main/PRIVACY.md") { UseShellExecute = true })?.Dispose();
 
     void OnStartupWindows(object? sender, RoutedEventArgs e) => StartupPage.OpenWindowsSettings();
 

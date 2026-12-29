@@ -12,7 +12,7 @@
       </StackPanel>
 
       <TextBlock Classes="muted" Margin="4,0" TextWrapping="Wrap"
-                 Text="Programs that open by themselves when you sign in. Fewer of them means a faster start and more free memory. Turning one off doesn't remove it: you can still open it yourself, and turn it back on here." />
+                 Text="Programs that open by themselves when you sign in. Fewer of them means a faster start and more free memory. Turning one off doesn't remove it: you can still open it yourself, and turn it back on later." />
       <TextBlock Classes="muted over" Margin="4,0" TextWrapping="Wrap" Text="{Binding Problem}"
                  IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
 

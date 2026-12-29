@@ -10,8 +10,10 @@ internal static unsafe class AddressBar
 {
     // A window where no address bar was found: use the title instead.
     public const string NoBar = "\0";
+    // A private window: nothing about it is kept.
+    public const string Private = "\u0001";
 
-    const int UIA_ControlTypePropertyId = 30003, UIA_HasKeyboardFocusPropertyId = 30008, UIA_AutomationIdPropertyId = 30011,
+    const int UIA_ControlTypePropertyId = 30003, UIA_NamePropertyId = 30005, UIA_HasKeyboardFocusPropertyId = 30008, UIA_AutomationIdPropertyId = 30011,
         UIA_ValueValuePropertyId = 30045, UIA_EditControlTypeId = 50004, TreeScope_Descendants = 4;
     const ushort VT_I4 = 3, VT_BSTR = 8, VT_BOOL = 11;
 
@@ -67,6 +69,8 @@ internal static unsafe class AddressBar
                 bool gecko;
                 lock (Gate) (hwnd, gecko) = (_watch, _gecko);
                 if (hwnd == 0) continue;
+                lock (Gate)
+                    if (Seen.GetValueOrDefault(hwnd) == Private) continue; // and stays so until it is closed
 
                 if (hwnd != barWindow || bar == 0)
                 {
@@ -80,14 +84,15 @@ internal static unsafe class AddressBar
                 if (focused) continue; // the user is typing an address: not there yet
 
                 var result = bar != 0 ? value ?? "" : NoBar;
-                bool changed;
+                lock (Gate)
+                    if (Seen.TryGetValue(hwnd, out var old) && old == result) continue;
+                if (!gecko && Sites.IsPrivateName(NameOf(uia, hwnd))) result = Private;
                 lock (Gate)
                 {
-                    changed = !Seen.TryGetValue(hwnd, out var old) || old != result;
                     if (Seen.Count > 64) Seen.Clear(); // closed windows
                     Seen[hwnd] = result;
                 }
-                if (changed) PostMessageW(_notify, _message, 0, 0);
+                PostMessageW(_notify, _message, 0, 0);
             }
         }
         catch (Exception) { } // reading addresses is extra detail: without it, sites come from titles
@@ -101,6 +106,7 @@ internal static unsafe class AddressBar
         var iid = new Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
         nint uia;
         if (CoCreateInstance(&clsid, 0, 1, &iid, &uia) < 0) return "(no UI Automation)";
+        if (!gecko && Sites.IsPrivateName(NameOf(uia, hwnd))) { Release(uia); return "(private window)"; }
         var bar = Find(uia, hwnd, gecko);
         try { return bar == 0 ? "(no address bar)" : Read(bar, out var v, out var f) ? $"{v}{(f ? "  [typing]" : "")}" : "(unreadable)"; }
         finally { Release(bar); Release(uia); }
@@ -124,6 +130,22 @@ internal static unsafe class AddressBar
             return found;
         }
         finally { Release(root); Release(cond); }
+    }
+
+    // What screen readers are told the window is called. Chrome says "(Incognito)" there and not in the title.
+    static string? NameOf(nint uia, nint hwnd)
+    {
+        nint root = 0;
+        try
+        {
+            if (((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(uia, 6))(uia, hwnd, &root) < 0 || root == 0) return null; // ElementFromHandle
+            var v = new VARIANT();
+            if (Property(root, UIA_NamePropertyId, &v) < 0) return null;
+            var name = v.vt == VT_BSTR && v.a != 0 ? new string((char*)v.a) : null;
+            VariantClear(&v);
+            return name;
+        }
+        finally { Release(root); }
     }
 
     static bool Read(nint el, out string? value, out bool focused)

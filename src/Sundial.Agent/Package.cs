@@ -20,22 +20,26 @@ public static unsafe partial class Package
     public static string DataDirOf(string? family) =>
         family == null ? Path.Combine(Local, "Sundial") : Path.Combine(Local, "Packages", family, @"LocalCache\Local\Sundial");
 
+    // What the Store version records or shares only after the user said yes ("websites", "ai"). The download does it until told not to.
+    public static bool Allows(Dictionary<string, string> settings, string what) => settings.GetValueOrDefault(what) is { } said ? said == "1" : !IsStore;
+
     // First start of the Store version where the download was used before: its history comes along, and the old folder stays as it is.
-    // The database goes last and under another name until it is whole, so a copy that was cut short starts over next time.
+    // It is copied beside the new folder and moved into place whole, so a copy that was cut short starts over next time. Never file by file
+    // into place: inside the package Windows shows the new folder's files under the old path too, and a second try would copy them onto themselves.
     public static void BringHistory(string from, string to)
     {
-        string old = Path.Combine(from, "sundial.db"), db = Path.Combine(to, "sundial.db");
-        if (File.Exists(db) || !File.Exists(old)) return;
+        if (File.Exists(Path.Combine(to, "sundial.db")) || !File.Exists(Path.Combine(from, "sundial.db"))) return;
+        var part = to + ".part";
+        if (Directory.Exists(part)) Directory.Delete(part, true);
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
-            if (file.Equals(old, StringComparison.OrdinalIgnoreCase) || file.EndsWith("-shm")) continue; // -shm: SQLite makes its own
-            var copy = Path.Combine(to, Path.GetRelativePath(from, file));
+            if (file.EndsWith("-shm")) continue; // SQLite makes its own
+            var copy = Path.Combine(part, Path.GetRelativePath(from, file));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy, overwrite: true);
+            File.Copy(file, copy);
         }
-        Directory.CreateDirectory(to);
-        File.Copy(old, db + ".new", overwrite: true);
-        File.Move(db + ".new", db);
+        if (Directory.Exists(to)) Directory.Delete(to, true); // without a database: a theme or a log at most
+        Directory.Move(part, to);
     }
 
     static string? Read(delegate*<uint*, char*, int> ask)

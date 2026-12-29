@@ -20,6 +20,14 @@ internal static partial class Program
         StartWithPopup = args.Contains("--popup");
         StartWithWarn = args.Contains("--warn"); // the agent: an app's time is up, see WarnWindow
 
+        if (Package.IsStore && !StartWithPopup && !StartWithWarn && Agent.DownloadToo())
+        {
+            if (MessageBoxW(0, "The downloaded Sundial is still on this PC, and two copies can't record at the same time.\n\nUninstall the downloaded one, then open Sundial again. Your history comes along.\n\nOpen the list of installed apps?",
+                    "Sundial", 0x44) == 6) // MB_YESNO | MB_ICONINFORMATION, IDYES
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true })?.Dispose();
+            return 0;
+        }
+
         // One UI process at a time. It owns two named events; the agent (or a second launch) sets one to wake it,
         // which shows the popup or dashboard instantly instead of starting a new process.
         // A copy opened on other data (SUNDIAL_DATA, see Data.Dir) runs beside the real one, under names nothing else sets.
@@ -37,7 +45,12 @@ internal static partial class Program
         // Opened from the Start menu or desktop: make sure tracking runs too (the agent ignores a second launch anyway).
         var agentExe = Path.Combine(AppContext.BaseDirectory, "Sundial.Agent.exe");
         if (Agent.IsPaused() == null && File.Exists(agentExe))
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(agentExe) { UseShellExecute = false })?.Dispose();
+        {
+            using var agent = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(agentExe) { UseShellExecute = false });
+            // Its window comes once the database is ready, history from the download included; a page opened sooner would find no tables.
+            // If it ends right away with 0, another one is just starting: that one's window counts too.
+            for (int i = 0; i < 1200 && agent != null && Agent.IsPaused() == null && (!agent.HasExited || agent.ExitCode == 0 && i < 100); i++) Thread.Sleep(50);
+        }
 
         // Drawn without the graphics card: its driver takes about 100 MB and 45 threads, and mostly still pages gain nothing from it.
         AppBuilder.Configure<App>().UsePlatformDetect().With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] }).StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
@@ -56,6 +69,7 @@ internal static partial class Program
     }) { IsBackground = true, Name = "wake" }.Start();
 
     [LibraryImport("user32.dll")] private static partial int AllowSetForegroundWindow(int pid);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial int MessageBoxW(nint owner, string text, string title, uint type);
 }
 
 internal static class SelfTest

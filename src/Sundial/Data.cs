@@ -475,7 +475,8 @@ public static class Data
 
     static void Write(string sql, params (string, object)[] args)
     {
-        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        // ReadWrite, here and in SetSetting: only the agent makes the database. An empty one from here would have no tables, and would keep the download's history from coming along.
+        using var db = new SqliteConnection($"Data Source={DbPath};Mode=ReadWrite;Pooling=False");
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = sql;
@@ -502,7 +503,7 @@ public static class Data
     // The agent picks the change up within a minute.
     public static void SetSetting(string key, string value)
     {
-        using var db = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        using var db = new SqliteConnection($"Data Source={DbPath};Mode=ReadWrite;Pooling=False");
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """

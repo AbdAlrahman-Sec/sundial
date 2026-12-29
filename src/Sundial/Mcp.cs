@@ -100,6 +100,7 @@ internal static class Mcp
             var name = p?["name"] is JsonValue n && n.TryGetValue(out string? s) ? s : null;
             var tool = Tools.FirstOrDefault(t => t.Name == name && (changes || !t.Changes)); // a change tool that wasn't offered doesn't exist
             if (tool.Run == null) throw new ArgumentException($"There is no tool named {name}.");
+            if (!Package.Allows(Data.Settings(), "ai")) throw new InvalidOperationException("The user has not let AI apps use Sundial. They can turn it on in Sundial, under Settings, AI apps.");
             text = tool.Run(p?["arguments"] as JsonObject).ToJsonString();
         }
         catch (Exception e) // reading Windows' records can fail in many ways, and none of them may end the connection
