@@ -92,12 +92,13 @@ jobs:
         shell: powershell
         run: |
           # As the Store would: install, first start, update while Sundial runs, uninstall. Only here is the package signed, with a throwaway certificate.
-          function Check($ok, $what) { if ($ok) { "ok: $what" } else { throw "FAILED: $what" } }
+          $failed = @() # all of them, not just the first
+          function Check($ok, $what) { if ($ok) { "ok: $what" } else { "FAILED: $what"; $script:failed += $what } }
           function Wait($sec, [scriptblock]$until) { for ($i = 0; $i -lt $sec * 2 -and -not (& $until); $i++) { Start-Sleep -Milliseconds 500 }; [bool](& $until) }
           function AgentIn($package) { [bool](Get-Process Sundial.Agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\$package\*" }) }
           $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Sundial test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-          Export-Certificate $cert -FilePath test.cer | Out-Null
-          Import-Certificate test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Export-Certificate -Cert $cert -FilePath test.cer | Out-Null
+          Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Copy-Item pub\Sundial-Store.msix first.msix
           $m = [xml](Get-Content store\AppxManifest.xml -Raw)
           $id = $m.Package.Identity
@@ -146,6 +147,7 @@ jobs:
           Check (Wait 30 { -not (Get-Process Sundial, Sundial.Agent -ErrorAction SilentlyContinue) }) 'uninstall: Sundial stopped'
           Check (Wait 30 { -not (Test-Path $data) }) 'uninstall: its data is gone'
           Check (Test-Path "$old\sundial.db") "uninstall: the download's data is still there"
+          if ($failed) { throw "$($failed.Count) failed: $($failed -join '; ')" }
       - uses: actions/upload-artifact@v7
         with:
           name: Sundial
