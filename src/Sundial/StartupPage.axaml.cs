@@ -15,7 +15,11 @@ public partial class StartupPage : UserControl
     bool _loading;
     string? _problem;
 
-    public StartupPage() => InitializeComponent();
+    public StartupPage()
+    {
+        InitializeComponent();
+        if (Package.IsStore) Note.Text = "To turn one off or on, use Windows Settings. Apps from the Microsoft Store are listed only there.";
+    }
 
     public async void Load()
     {
@@ -35,8 +39,8 @@ public partial class StartupPage : UserControl
             });
             rows = found.Select((x, i) => new StartupRow(x.e, x.name,
                 string.Join(" · ", new[] { x.maker, x.gone ? "Its program is no longer there" : "", x.e.Everyone ? "For everyone on this PC" : "" }.Where(s => s != "")),
-                Ui.Icon(x.icon), Ui.Mono(x.name), x.e.On, !x.e.Everyone,
-                x.e.Everyone ? "Set up for everyone on this PC. Change it in Windows Settings." : null, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
+                Ui.Icon(x.icon), Ui.Mono(x.name), x.e.On, !x.e.Everyone && !Package.IsStore,
+                x.e.Everyone ? "Set up for everyone on this PC. Change it in Windows Settings." : Package.IsStore ? "Change it in Windows Settings." : null, new Thickness(0, i == 0 ? 0 : 0.5, 0, 0))).ToList();
         }
         catch (Exception x) { problem = $"The list couldn't be read: {x.Message}"; } // async void: an escaped exception would close the app
 
@@ -58,6 +62,7 @@ public partial class StartupPage : UserControl
         Load();
     }
 
-    void OnWindowsSettings(object? sender, RoutedEventArgs e) =>
+    void OnWindowsSettings(object? sender, RoutedEventArgs e) => OpenWindowsSettings();
+    public static void OpenWindowsSettings() =>
         Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true })?.Dispose();
 }

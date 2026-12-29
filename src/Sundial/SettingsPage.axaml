@@ -32,9 +32,10 @@
               <Grid ColumnDefinitions="*,16,Auto">
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Classes="title" Text="Open at sign-in" />
-                  <TextBlock Classes="muted" Text="Start tracking when you sign in to Windows." TextWrapping="Wrap" />
+                  <TextBlock x:Name="StartupText" Classes="muted" Text="Start tracking when you sign in to Windows." TextWrapping="Wrap" />
                 </StackPanel>
                 <ToggleSwitch x:Name="Startup" Grid.Column="2" IsCheckedChanged="OnStartup" />
+                <Button x:Name="StartupWindows" Grid.Column="2" IsVisible="False" Classes="flat" Content="Open Windows Settings" Padding="14,0" Click="OnStartupWindows" />
               </Grid>
             </Border>
             <Border Classes="row">

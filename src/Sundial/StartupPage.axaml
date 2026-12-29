@@ -49,7 +49,7 @@
       </Border>
 
       <Grid ColumnDefinitions="*,16,Auto" Margin="4,0,0,0">
-        <TextBlock Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"
+        <TextBlock x:Name="Note" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"
                    Text="Apps from the Microsoft Store aren't listed here. For those, and for programs set up for everyone on this PC, use Windows Settings." />
         <Button Grid.Column="2" Classes="flat" Content="Open Windows Settings" Padding="14,0" Click="OnWindowsSettings" />
       </Grid>

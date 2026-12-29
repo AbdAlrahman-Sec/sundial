@@ -139,6 +139,7 @@ internal static unsafe partial class Native
     [LibraryImport("kernel32.dll")] public static partial int ProcessIdToSessionId(uint pid, out uint session);
     [LibraryImport("kernel32.dll")] public static partial int QueryFullProcessImageNameW(nint process, uint flags, char* name, uint* size);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
+    [LibraryImport("kernel32.dll")] public static partial int RegisterApplicationRestart(nint commandLine, uint flags);
 
     [LibraryImport("shell32.dll")] public static partial int Shell_NotifyIconW(uint msg, NOTIFYICONDATAW* data);
     [LibraryImport("wtsapi32.dll")] public static partial int WTSRegisterSessionNotification(nint hwnd, uint flags);

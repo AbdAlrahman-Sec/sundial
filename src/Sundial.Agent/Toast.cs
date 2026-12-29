@@ -25,11 +25,16 @@ internal static unsafe partial class Toast
             if (_notifier == 0)
             {
                 CoInitializeEx(0, 0); // fails harmlessly if this thread is already initialized
-                Register();
                 var statics = Track(refs, Factory("Windows.UI.Notifications.ToastNotificationManager", ManagerStatics));
-                nint notifier, id = Str(AppId);
-                try { Check(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(statics, 7))(statics, id, &notifier)); } // CreateToastNotifierWithId
-                finally { WindowsDeleteString(id); }
+                nint notifier;
+                if (Package.IsStore) Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Slot(statics, 6))(statics, &notifier)); // CreateToastNotifier: name, icon and link are the package's
+                else
+                {
+                    Register();
+                    var id = Str(AppId);
+                    try { Check(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(statics, 7))(statics, id, &notifier)); } // CreateToastNotifierWithId
+                    finally { WindowsDeleteString(id); }
+                }
                 _notifier = notifier;
             }
 

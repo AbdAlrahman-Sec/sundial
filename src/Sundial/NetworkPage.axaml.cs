@@ -62,6 +62,7 @@ public partial class NetworkPage : UserControl
     public NetworkPage()
     {
         InitializeComponent();
+        Speeds.IsVisible = !Package.IsStore; // they need admin permission
         DetachedFromVisualTree += (_, _) => _meter?.Cancel(); // the window closed: the meter ends with it
     }
 
@@ -101,6 +102,7 @@ public partial class NetworkPage : UserControl
         DataContext = new NetworkView(_status != null, caption, headline, note, _status == null && _result != null, stats, findings, _apps, _apps.Count > 0,
             _meter != null ? "Stop" : "Show speeds",
             _meterProblem ?? (_meter != null ? "Live speeds, busiest first, then how much each has moved since you turned this on. Traffic inside your home network isn't counted. Point at a row to see the addresses."
+                : Package.IsStore ? "Point at a row to see the addresses."
                 : "Point at a row to see the addresses. Show speeds asks for admin permission, because Windows only tells admin programs how much each app uses."));
     }
 

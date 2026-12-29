@@ -2,8 +2,8 @@ name: Release build
 
 # Builds the download on GitHub's own machines, straight from this repository,
 # so anyone can check that the downloads match the source (and a code signature can vouch for them).
-# The artifact holds the Sundial folder (zipped for the release) and Sundial-Setup.exe.
-# shortcut: builds and tests only; add the signing step and attach the files to the release once a certificate is granted.
+# The artifact holds the Sundial folder (zipped for the release), Sundial-Setup.exe and the Microsoft Store package.
+# shortcut: builds and tests only; the files are attached to the release, and the package sent to the Store, by hand.
 on:
   push:
     tags: ['v*']
@@ -69,6 +69,83 @@ jobs:
           Check (-not (Running Sundial.Agent) -and -not (Running Sundial)) 'uninstall: Sundial stopped'
           Check ($null -eq (Get-ItemProperty $run).Sundial) 'uninstall: it no longer starts at sign-in'
           Check (Test-Path "$env:LOCALAPPDATA\Sundial\sundial.db") 'uninstall: the data is kept'
+      - name: Store package
+        shell: powershell
+        run: |
+          $kit = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1).DirectoryName
+          "KIT=$kit" >> $env:GITHUB_ENV
+          Copy-Item pub\Sundial store -Recurse
+          Get-ChildItem store -Recurse -Include *.pdb, createdump.exe | Remove-Item
+          Copy-Item setup\store\Assets store -Recurse
+          # The Store refuses versions that start with 0, so its packages count one ahead: 0.7.0 -> 1.7.0.0.
+          $v = [version]$env:VERSION
+          $manifest = (Get-Content setup\store\AppxManifest.xml -Raw).Replace('Version="0.0.0.0"', "Version=`"$($v.Major + 1).$($v.Minor).$($v.Build).0`"")
+          [IO.File]::WriteAllText("$PWD\store\AppxManifest.xml", $manifest)
+          # The list of icon sizes, so Windows can pick the sharp one without a coloured plate behind it.
+          & "$kit\makepri.exe" createconfig /cf priconfig.xml /dq en-us /o
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$kit\makepri.exe" new /pr setup\store /cf priconfig.xml /mn store\AppxManifest.xml /of store\resources.pri /o
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$kit\makeappx.exe" pack /d store /p pub\Sundial-Store.msix /o | Select-Object -Last 5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Store package test
+        shell: powershell
+        run: |
+          # As the Store would: install, first start, update while Sundial runs, uninstall. Only here is the package signed, with a throwaway certificate.
+          function Check($ok, $what) { if ($ok) { "ok: $what" } else { throw "FAILED: $what" } }
+          function Wait($sec, [scriptblock]$until) { for ($i = 0; $i -lt $sec * 2 -and -not (& $until); $i++) { Start-Sleep -Milliseconds 500 }; [bool](& $until) }
+          function AgentIn($package) { [bool](Get-Process Sundial.Agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\$package\*" }) }
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Sundial test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+          Export-Certificate $cert -FilePath test.cer | Out-Null
+          Import-Certificate test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item pub\Sundial-Store.msix first.msix
+          $m = [xml](Get-Content store\AppxManifest.xml -Raw)
+          $id = $m.Package.Identity
+          $v = [version]$id.Version
+          $id.Version = "$($v.Major).$($v.Minor).$($v.Build + 1).0"
+          $m.Save("$PWD\store\AppxManifest.xml")
+          & "$env:KIT\makeappx.exe" pack /d store /p second.msix /o | Select-Object -Last 1
+          & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint first.msix second.msix
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          # The Setup test above left its data behind, like a user who comes from the download.
+          $old = "$env:LOCALAPPDATA\Sundial"
+          Set-Content "$old\marker.txt" 'from the download'
+          Add-AppxPackage first.msix
+          $p = Get-AppxPackage $id.Name
+          $data = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\Sundial"
+          $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\Sundial.exe"
+          Start-Process $alias
+          Check (Wait 30 { AgentIn $p.PackageFullName }) 'opening it starts the tracker'
+          Check (Wait 20 { Test-Path "$data\sundial.db" }) 'its data is in its own folder, where other programs can see it'
+          Check (Test-Path "$data\marker.txt") 'the history from the download came along'
+          Check (Test-Path "$old\sundial.db") 'the old folder is still there'
+          $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($p.PackageFamilyName)\Sundial"
+          Check (Wait 20 { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State -eq 2 }) 'it starts at sign-in'
+          Check ($null -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Sundial) 'and not a second time through the registry'
+          $reply = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"alerts","arguments":{}}}' | & $alias --mcp
+          Check ("$reply" -match '"id":1' -and "$reply" -match '"result"') 'an AI app gets an answer through the fixed path'
+          # Inside the package, as Windows runs it: both self-tests, and one notification (0: a real one, 2: only the old balloon).
+          foreach ($run in 'Sundial.Agent.exe --selftest', 'Sundial.exe --selftest', 'Sundial.Agent.exe --test-notify') {
+            $exe, $arg = $run -split ' '
+            Remove-Item code.txt -ErrorAction SilentlyContinue
+            Set-Content in.cmd "@`"$($p.InstallLocation)\$exe`" $arg > `"$PWD\out.txt`" 2>&1`r`n@echo %errorlevel% > `"$PWD\code.txt`"" -Encoding ascii
+            Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Sundial -Command cmd.exe -Args "/c `"$PWD\in.cmd`"" -PreventBreakaway
+            $done = Wait 60 { Test-Path code.txt }
+            Get-Content out.txt -ErrorAction SilentlyContinue
+            Check ($done -and "$(Get-Content code.txt)".Trim() -eq '0') "in the package: $run"
+          }
+
+          Start-Sleep 65 # Windows restarts only what ran for a minute
+          Add-AppxPackage second.msix -ForceApplicationShutdown
+          $q = Get-AppxPackage $id.Name
+          Check ($q.Version -ne $p.Version) "updated from $($p.Version) to $($q.Version)"
+          Check (Wait 60 { AgentIn $q.PackageFullName }) 'the tracker starts again after an update'
+          Check (Test-Path "$data\marker.txt") 'the data is kept'
+          Remove-AppxPackage $q.PackageFullName
+          Check (Wait 30 { -not (Get-Process Sundial, Sundial.Agent -ErrorAction SilentlyContinue) }) 'uninstall: Sundial stopped'
+          Check (Wait 30 { -not (Test-Path $data) }) 'uninstall: its data is gone'
+          Check (Test-Path "$old\sundial.db") "uninstall: the download's data is still there"
       - uses: actions/upload-artifact@v7
         with:
           name: Sundial
