@@ -41,9 +41,11 @@ jobs:
             $exe, $first, $how = $t
             $dir = (New-Item -ItemType Directory "b$((++$n))").FullName
             Start-Process $exe "$first`"$dir`" $how https://example.com"
-            $wait = if ($exe -eq $firefox) { 20 } else { 8 }; Start-Sleep 4
-            $p = Get-Process chrome, firefox -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
-            $e = $A::FromHandle($p.MainWindowHandle); $null = $e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition).Count; Start-Sleep ($wait - 4)
+            $wait = if ($exe -eq $firefox) { 16 } else { 5 }
+            for ($k = 0; $k -lt 40; $k++) { Start-Sleep 1; $p = Get-Process chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object -First 1; if ($p) { break } }
+            if (-not $p) { "no window: $exe $how"; continue }
+            Start-Sleep 2
+            $e = $A::FromHandle($p.MainWindowHandle); $null = $e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition).Count; Start-Sleep $wait
             "=== $(Split-Path $exe -Leaf) $((Get-Item $exe).VersionInfo.ProductVersion) $how | title '$((Get-Process -Id $p.Id).MainWindowTitle)' | uia '$($e.Current.Name)' [$($e.Current.ClassName)] $($e.Current.FrameworkId)"
             [W]::Look($p.MainWindowHandle)
             foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'AvatarToolbarButton'))) { "   avatar: '$($x.Current.Name)' help '$($x.Current.HelpText)' id $($x.Current.AutomationId)" }
