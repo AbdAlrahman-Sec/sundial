@@ -40,10 +40,9 @@ jobs:
           Export-Certificate -Cert $cert -FilePath t.cer | Out-Null
           Import-Certificate -FilePath t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $all = @(
-            @{ n = 'a'; c = '11;;alone'; by = 'start' }, @{ n = 'b'; c = '0;;alone'; by = 'start' },
-            @{ n = 'c'; c = '11;;child'; by = 'start' }, @{ n = 'd'; c = '0;;child'; by = 'start' },
-            @{ n = 'e'; c = '0;-r;child'; by = 'start' }, @{ n = 'f'; c = '11;;child'; by = 'alias' },
-            @{ n = 'g'; c = '11;;child'; by = 'start'; defer = 1 }, @{ n = 'h'; c = 'none;;child'; by = 'start' })
+            @{ n = 'g'; c = '11;;child'; by = 'start'; defer = 1; how = 'wait' }, @{ n = 'j'; c = '11;;child'; by = 'start'; how = 'wait' },
+            @{ n = 'k'; c = '11;;child'; by = 'start'; defer = 1; how = 'plain' },
+            @{ n = 'i'; c = '11;;child'; by = 'start'; how = 'target' }, @{ n = 'l'; c = '0;;alone'; by = 'start'; how = 'target' })
           $base = Get-Content "$env:GITHUB_WORKSPACE\setup\store\AppxManifest.xml" -Raw
           foreach ($x in $all) {
             foreach ($ver in 1, 2) {
@@ -63,11 +62,33 @@ jobs:
             if ($x.by -eq 'alias') { Start-Process "$env:LOCALAPPDATA\Microsoft\WindowsApps\try$($x.n).exe" } else { Start-Process "shell:AppsFolder\$($x.f)!Sundial" }
           }
           Start-Sleep 70
-          foreach ($x in $all) { $x.s1 = State $x; try { Add-AppxPackage "$($x.n)2.msix" -ForceApplicationShutdown } catch { "$($x.n): $_" } }
-          Start-Sleep 45
+          $null = [Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType = WindowsRuntime]
+          function Ver($x) { (Get-AppxPackage "Try.$($x.n)").Version }
+          function Runs($x) { (Get-Process app, agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\Try.$($x.n)_*" } | ForEach-Object { "$($_.Name) $($_.Path.Split('\')[3].Split('_')[1])" }) -join ', ' }
           foreach ($x in $all) {
-            "=== $($x.n): $($x.c) by $($x.by) defer=$($x.defer) | sign-in state before start: $($x.s0), after: $($x.s1), now: $(State $x) | installed: $((Get-AppxPackage "Try.$($x.n)").Version)"
-            Get-Content "$($x.n).txt" -ErrorAction SilentlyContinue
+            try {
+              if ($x.how -eq 'wait') { Add-AppxPackage "$($x.n)2.msix" -DeferRegistrationWhenPackagesAreInUse }
+              elseif ($x.how -eq 'plain') { Add-AppxPackage "$($x.n)2.msix" }
+              else {
+                $op = ([Windows.Management.Deployment.PackageManager]::new()).AddPackageAsync([Uri]"C:\try\$($x.n)2.msix", $null, [Windows.Management.Deployment.DeploymentOptions]64)
+                for ($i = 0; $i -lt 60 -and "$($op.Status)" -eq 'Started'; $i++) { Start-Sleep 1 }
+                "$($x.n): $($op.Status) $($op.ErrorCode)"
+              }
+            } catch { "$($x.n): $("$_".Split("`n")[0])" }
+            $x.v1 = Ver $x; $x.r1 = Runs $x
           }
-          "running:"; Get-Process app, agent -ErrorAction SilentlyContinue | ForEach-Object { "$($_.StartTime.ToString('HH:mm:ss')) $($_.Path)" }
+          Start-Sleep 40
+          foreach ($x in $all) { $x.r2 = Runs $x }
+          # What a restart of the PC does: everything closes, then Sundial starts again.
+          Get-Process app, agent -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 5
+          foreach ($x in $all) { $x.v3 = Ver $x; Start-Process "shell:AppsFolder\$($x.f)!Sundial" }
+          Start-Sleep 15
+          foreach ($x in $all) { $x.v4 = Ver $x; $x.r4 = Runs $x; Get-Process app, agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\Try.$($x.n)_*" } | Stop-Process -Force; Start-Sleep 3; Start-Process "shell:AppsFolder\$($x.f)!Sundial" }
+          Start-Sleep 10
+          foreach ($x in $all) {
+            "=== $($x.n): $($x.c) update=$($x.how) manifest-defer=$($x.defer)"
+            "  right after the update: installed $($x.v1), running [$($x.r1)]; 40 s later [$($x.r2)]"
+            "  all closed: installed $($x.v3); opened again: installed $($x.v4), running [$($x.r4)]; closed and opened once more: installed $(Ver $x), running [$(Runs $x)]"
+          }
           exit 0
