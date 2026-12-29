@@ -12,7 +12,7 @@ Sundial in 83 seconds, with made-up data. There is a narrator, and the player st
 
 For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside the download.
 
-1. Download **Sundial-Setup.exe** from the [latest release](../../releases/latest) and open it. Windows may say *"Windows protected your PC"* because the app isn't signed yet: click **More info**, then **Run anyway**.
+1. Download **Sundial-Setup.exe** from the [latest release](../../releases/latest) and open it. Windows may say *"Windows protected your PC"* because the app isn't signed: click **More info**, then **Run anyway**.
 2. Setup installs for you only, so it doesn't ask for admin permission. Leave **Start Sundial when I sign in to Windows** ticked.
 3. Sundial starts and its dashboard opens. From then on its icon sits by the clock (it may be under the **^** arrow): left-click it for the dashboard, right-click it for today at a glance.
 
@@ -170,12 +170,11 @@ Open data folder and Quit live in the popup's **⋯** menu; Shift+right-click sh
 
 Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit code 0 means pass). `Sundial.Agent.exe --test-notify` sends one test notification (`--quiet` for the Silent style).
 
-## Code signing policy
+## Signing and privacy
 
-Releases are not signed yet, which is why Windows shows the *"Windows protected your PC"* notice the first time. Signing has been applied for: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases are not signed, which is why Windows shows the *"Windows protected your PC"* notice the first time.
 
 - **Build:** each download (the Setup program and the zip) is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
-- **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
 - **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC. Separately, if you add Sundial to an AI app yourself (see [Connect an AI app](#connect-an-ai-app-mcp)), that app can read from it how you use this PC, how the PC runs and what changed on it.
 
 ## License
