@@ -37,6 +37,7 @@ jobs:
           function Tree($e, $d) { if ($d -gt 5) { return }; $c = $walk.GetFirstChild($e); $n = 0; while ($c -and $n++ -lt 14) { $i = $c.Current; "   $('  ' * $d)$($i.ControlType.ProgrammaticName -replace 'ControlType.') '$($i.Name)' [$($i.ClassName)] $($i.AutomationId)"; if ($i.ClassName -notmatch 'Tab|Caption|WebView' ) { Tree $c ($d + 1) }; $c = $walk.GetNextSibling($c) } }
           $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
           $dir = (New-Item -ItemType Directory b1).FullName
+          [IO.File]::WriteAllLines("$dir\user.js", [string[]]('user_pref("browser.preonboarding.enabled", false);', 'user_pref("browser.aboutwelcome.enabled", false);'))
           Start-Process $firefox "-no-remote -profile `"$dir`" https://example.com"
           for ($k = 0; $k -lt 40; $k++) { Start-Sleep 1; $p = Get-Process firefox -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object -First 1; if ($p) { break } }
           $e = $A::FromHandle($p.MainWindowHandle)

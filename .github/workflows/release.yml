@@ -191,6 +191,8 @@ jobs:
                          @($edge, $new, '', 'site'), @($edge, $new, '--inprivate', 'private'), @($firefox, '-no-remote -profile ', '', 'site'), @($firefox, '-no-remote -profile ', '-private-window', 'private')) {
             $exe, $profile, $how, $want = $t
             $dir = (New-Item -ItemType Directory "browser$((++$n))").FullName
+            # Firefox's first-run screens lie over the window and hide its address bar.
+            if ($exe -eq $firefox) { [IO.File]::WriteAllLines("$dir\user.js", [string[]]('user_pref("browser.preonboarding.enabled", false);', 'user_pref("browser.aboutwelcome.enabled", false);')) }
             Start-Process $exe "$profile`"$dir`" $how https://example.com"
             $good = if ($want -eq 'site') { 'example\.com\S* .* example\.com$' } else { 'private' }
             for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1; $saw = (& pub\Sundial\Sundial.Agent.exe --address | Out-String).Trim(); if ($saw -match $good) { break } }
