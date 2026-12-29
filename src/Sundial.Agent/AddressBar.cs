@@ -6,14 +6,14 @@ namespace Sundial.Agent;
 // Reads the address bar of the browser in front through UI Automation (the screen-reader interface), on its own thread:
 // a slow or hung browser can then never hold up tracking. Raw COM vtable calls keep the agent free of WPF.
 // The main thread asks with Watch and reads with Get; a changed address is announced with a posted message.
-internal static unsafe class AddressBar
+internal static unsafe partial class AddressBar
 {
     // A window where no address bar was found: use the title instead.
     public const string NoBar = "\0";
     // A private window: nothing about it is kept.
     public const string Private = "\u0001";
 
-    const int UIA_ControlTypePropertyId = 30003, UIA_NamePropertyId = 30005, UIA_HasKeyboardFocusPropertyId = 30008, UIA_AutomationIdPropertyId = 30011,
+    const int UIA_ControlTypePropertyId = 30003, UIA_HasKeyboardFocusPropertyId = 30008, UIA_AutomationIdPropertyId = 30011,
         UIA_ValueValuePropertyId = 30045, UIA_EditControlTypeId = 50004, TreeScope_Descendants = 4;
     const ushort VT_I4 = 3, VT_BSTR = 8, VT_BOOL = 11;
 
@@ -86,7 +86,7 @@ internal static unsafe class AddressBar
                 var result = bar != 0 ? value ?? "" : NoBar;
                 lock (Gate)
                     if (Seen.TryGetValue(hwnd, out var old) && old == result) continue;
-                if (!gecko && Sites.IsPrivateName(NameOf(uia, hwnd))) result = Private;
+                if (!gecko && Sites.IsPrivateName(NameOf(hwnd))) result = Private;
                 lock (Gate)
                 {
                     if (Seen.Count > 64) Seen.Clear(); // closed windows
@@ -106,7 +106,7 @@ internal static unsafe class AddressBar
         var iid = new Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
         nint uia;
         if (CoCreateInstance(&clsid, 0, 1, &iid, &uia) < 0) return "(no UI Automation)";
-        if (!gecko && Sites.IsPrivateName(NameOf(uia, hwnd))) { Release(uia); return "(private window)"; }
+        if (!gecko && Sites.IsPrivateName(NameOf(hwnd))) { Release(uia); return "(private window)"; }
         var bar = Find(uia, hwnd, gecko);
         try { return bar == 0 ? "(no address bar)" : Read(bar, out var v, out var f) ? $"{v}{(f ? "  [typing]" : "")}" : "(unreadable)"; }
         finally { Release(bar); Release(uia); }
@@ -132,21 +132,23 @@ internal static unsafe class AddressBar
         finally { Release(root); Release(cond); }
     }
 
-    // What screen readers are told the window is called. Chrome says "(Incognito)" there and not in the title.
-    static string? NameOf(nint uia, nint hwnd)
+    // What screen readers are told the window is called. Chrome says "(Incognito)" there and not in the title. Asked through MSAA:
+    // UI Automation gives the title for the window itself and has the name only on an element inside it.
+    static string? NameOf(nint hwnd)
     {
-        nint root = 0;
+        var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71"); // IAccessible
+        nint window;
+        if (AccessibleObjectFromWindow(hwnd, 0xFFFFFFFC, &iid, &window) < 0 || window == 0) return null; // OBJID_CLIENT
+        var name = new VARIANT { vt = VT_BSTR }; // holds the text, so VariantClear frees it
         try
         {
-            if (((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(uia, 6))(uia, hwnd, &root) < 0 || root == 0) return null; // ElementFromHandle
-            var v = new VARIANT();
-            if (Property(root, UIA_NamePropertyId, &v) < 0) return null;
-            var name = v.vt == VT_BSTR && v.a != 0 ? new string((char*)v.a) : null;
-            VariantClear(&v);
-            return name;
+            var self = new VARIANT { vt = VT_I4 }; // CHILDID_SELF
+            return ((delegate* unmanaged[Stdcall]<nint, VARIANT*, nint*, int>)Slot(window, 10))(window, &self, &name.a) == 0 && name.a != 0 ? new string((char*)name.a) : null; // get_accName
         }
-        finally { Release(root); }
+        finally { VariantClear(&name); Release(window); }
     }
+
+    [LibraryImport("oleacc.dll")] private static partial int AccessibleObjectFromWindow(nint hwnd, uint id, Guid* iid, nint* obj);
 
     static bool Read(nint el, out string? value, out bool focused)
     {

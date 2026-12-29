@@ -35,23 +35,14 @@ jobs:
           '@
           $A = [Windows.Automation.AutomationElement]; $walk = [Windows.Automation.TreeWalker]::RawViewWalker
           function Tree($e, $d) { if ($d -gt 5) { return }; $c = $walk.GetFirstChild($e); $n = 0; while ($c -and $n++ -lt 14) { $i = $c.Current; "   $('  ' * $d)$($i.ControlType.ProgrammaticName -replace 'ControlType.') '$($i.Name)' [$($i.ClassName)] $($i.AutomationId)"; if ($i.ClassName -notmatch 'Tab|Caption|WebView' ) { Tree $c ($d + 1) }; $c = $walk.GetNextSibling($c) } }
-          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
-          $new = '--no-first-run --no-default-browser-check --user-data-dir='; $n = 0
-          foreach ($t in @($chrome, $new, ''), @($chrome, $new, '--incognito'), @($chrome, $new, '--incognito --lang=de'), @($firefox, '-no-remote -profile ', '')) {
-            $exe, $first, $how = $t
-            $dir = (New-Item -ItemType Directory "b$((++$n))").FullName
-            Start-Process $exe "$first`"$dir`" $how https://example.com"
-            $wait = if ($exe -eq $firefox) { 16 } else { 5 }
-            for ($k = 0; $k -lt 40; $k++) { Start-Sleep 1; $p = Get-Process chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object -First 1; if ($p) { break } }
-            if (-not $p) { "no window: $exe $how"; continue }
-            Start-Sleep 2
-            $e = $A::FromHandle($p.MainWindowHandle); $null = $e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition).Count; Start-Sleep $wait
-            "=== $(Split-Path $exe -Leaf) $((Get-Item $exe).VersionInfo.ProductVersion) $how | title '$((Get-Process -Id $p.Id).MainWindowTitle)' | uia '$($e.Current.Name)' [$($e.Current.ClassName)] $($e.Current.FrameworkId)"
-            [W]::Look($p.MainWindowHandle)
-            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'AvatarToolbarButton'))) { "   avatar: '$($x.Current.Name)' help '$($x.Current.HelpText)' id $($x.Current.AutomationId)" }
-            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))) { "   edit: '$($x.Current.Name)' id $($x.Current.AutomationId) [$($x.Current.ClassName)]" }
-            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'urlbar-input'))) { "   urlbar-input: $($x.Current.ControlType.ProgrammaticName) '$($x.Current.Name)'" }
-            Tree $e 0 | Select-Object -First 60
-            Get-Process chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+          $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          $dir = (New-Item -ItemType Directory b1).FullName
+          Start-Process $firefox "-no-remote -profile `"$dir`" https://example.com"
+          for ($k = 0; $k -lt 40; $k++) { Start-Sleep 1; $p = Get-Process firefox -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object -First 1; if ($p) { break } }
+          $e = $A::FromHandle($p.MainWindowHandle)
+          foreach ($pause in 2, 10) {
+            Start-Sleep $pause
+            $all = $e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition); "=== $($all.Count) elements"
+            foreach ($x in $all) { $i = $x.Current; if ($i.AutomationId -match 'url|identity|nav-bar|toolbar|browser' -or $i.ControlType.ProgrammaticName -match 'Edit|ComboBox|Document|ToolBar|Window') { $v = $null; $has = $x.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v); "   $($i.ControlType.ProgrammaticName -replace 'ControlType.') '$($i.Name)' [$($i.ClassName)] id '$($i.AutomationId)' value '$(if ($has) { $v.Current.Value })' focus $($i.HasKeyboardFocus)" } }
           }
           exit 0
