@@ -1,0 +1,55 @@
+name: Look at browser windows (temporary)
+on:
+  push:
+    branches: [store-fixes]
+permissions: {}
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - shell: powershell
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, Accessibility
+          Add-Type -ReferencedAssemblies Accessibility @'
+          using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+          public static class W {
+            [DllImport("oleacc")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out Accessibility.IAccessible a);
+            delegate bool P(IntPtr h, IntPtr s, IntPtr d, IntPtr l);
+            [DllImport("user32", CharSet = CharSet.Unicode)] static extern int EnumPropsExW(IntPtr h, P p, IntPtr l);
+            [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct Key { public Guid f; public uint i; }
+            [StructLayout(LayoutKind.Sequential)] public struct Var { public ushort vt, a, b, c; public IntPtr p, q; }
+            [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface Store { void GetCount(out uint n); void GetAt(uint i, out Key k); void GetValue(ref Key k, out Var v); }
+            [DllImport("shell32")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out Store s);
+            [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+            public static string Look(IntPtr h) {
+              var b = new StringBuilder();
+              var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71"); Accessibility.IAccessible a;
+              foreach (var id in new uint[] { 0, 0xFFFFFFFC }) if (AccessibleObjectFromWindow(h, id, ref iid, out a) == 0) { string n = null; try { n = a.get_accName(0); } catch { } b.AppendLine("   msaa " + id.ToString("X") + ": " + n); }
+              var names = new List<string>(); EnumPropsExW(h, (w, s, d, l) => { names.Add(s.ToInt64() > 0xFFFF ? Marshal.PtrToStringUni(s) : "#" + s); return true; }, IntPtr.Zero); names.Sort(); b.AppendLine("   props: " + string.Join(", ", names));
+              var sid = new Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"); Store st; if (SHGetPropertyStoreForWindow(h, ref sid, out st) == 0) { uint n; st.GetCount(out n); for (uint i = 0; i < n; i++) { Key k; Var v; st.GetAt(i, out k); st.GetValue(ref k, out v); b.AppendLine("   store " + k.i + ": " + (v.vt == 31 ? Marshal.PtrToStringUni(v.p) : "vt" + v.vt)); } }
+              foreach (var x in new[] { 20, 34, 35, 36 }) { int v; if (DwmGetWindowAttribute(h, x, out v, 4) == 0) b.AppendLine("   dwm " + x + ": " + v.ToString("X")); }
+              return b.ToString().TrimEnd();
+            }
+          }
+          '@
+          $A = [Windows.Automation.AutomationElement]; $walk = [Windows.Automation.TreeWalker]::RawViewWalker
+          function Tree($e, $d) { if ($d -gt 5) { return }; $c = $walk.GetFirstChild($e); $n = 0; while ($c -and $n++ -lt 14) { $i = $c.Current; "   $('  ' * $d)$($i.ControlType.ProgrammaticName -replace 'ControlType.') '$($i.Name)' [$($i.ClassName)] $($i.AutomationId)"; if ($i.ClassName -notmatch 'Tab|Caption|WebView' ) { Tree $c ($d + 1) }; $c = $walk.GetNextSibling($c) } }
+          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          $new = '--no-first-run --no-default-browser-check --user-data-dir='; $n = 0
+          foreach ($t in @($chrome, $new, ''), @($chrome, $new, '--incognito'), @($chrome, $new, '--incognito --lang=de'), @($firefox, '-no-remote -profile ', '')) {
+            $exe, $first, $how = $t
+            $dir = (New-Item -ItemType Directory "b$((++$n))").FullName
+            Start-Process $exe "$first`"$dir`" $how https://example.com"
+            $wait = if ($exe -eq $firefox) { 20 } else { 8 }; Start-Sleep 4
+            $p = Get-Process chrome, firefox -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+            $e = $A::FromHandle($p.MainWindowHandle); $null = $e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition).Count; Start-Sleep ($wait - 4)
+            "=== $(Split-Path $exe -Leaf) $((Get-Item $exe).VersionInfo.ProductVersion) $how | title '$((Get-Process -Id $p.Id).MainWindowTitle)' | uia '$($e.Current.Name)' [$($e.Current.ClassName)] $($e.Current.FrameworkId)"
+            [W]::Look($p.MainWindowHandle)
+            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'AvatarToolbarButton'))) { "   avatar: '$($x.Current.Name)' help '$($x.Current.HelpText)' id $($x.Current.AutomationId)" }
+            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))) { "   edit: '$($x.Current.Name)' id $($x.Current.AutomationId) [$($x.Current.ClassName)]" }
+            foreach ($x in $e.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'urlbar-input'))) { "   urlbar-input: $($x.Current.ControlType.ProgrammaticName) '$($x.Current.Name)'" }
+            Tree $e 0 | Select-Object -First 60
+            Get-Process chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+          }
+          exit 0
