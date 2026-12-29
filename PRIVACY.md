@@ -4,6 +4,8 @@ Last changed: 29 December 2026. This covers Sundial for Windows, both the Micros
 
 **In short:** Sundial records how this PC is used and how it runs, and keeps that record on the PC. There is no account and no advertising. Sundial sends no usage data, records or error reports to its developer.
 
+**Version 0.6.0 and older,** which exist only as a download, differ in two ways. They have no **Record websites** or **Let AI apps use Sundial** switch. And they recognize fewer private windows: site names from private windows of Chrome, and of Firefox in languages other than English, can be saved like any other.
+
 ## Your choice
 
 - **Store version:** nothing is recorded until you choose **Apps only** or **Apps and websites** the first time you open it.
