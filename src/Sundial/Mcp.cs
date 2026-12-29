@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Data.Sqlite;
 
 namespace Sundial.App;
 
@@ -28,6 +27,8 @@ internal static class Mcp
         ("screen_time", "Time the user spent on this PC: minutes per day, per app, per website and per category. It counts the app in front while the user is active, not apps that are merely open.", DayArgs, ScreenTime, false),
         ("pc_health", "How the PC ran: processor, memory and graphics card load (average and peak), temperatures, and the programs that used the most.", DayArgs, PcHealth, false),
         ("alerts", "The alerts Sundial showed the user, newest first: time limits reached, goals, focus sessions, a hot or busy PC, low disk space and the like. With no from, it gives the days up to today: 7, unless days says otherwise.", DayArgs, Alerts, false),
+        ("what_changed", "Why the PC may be running differently: the days its usual memory use, processor load, temperature or number of crashes moved to a new level, what may be behind each, and what changed on it, newest first (installs, updates, removals, Windows updates, drivers, new startup programs, crashes, and stop: it went off without shutting down). Being close in time is not proof. A suspect marked likely was measured to grow by a good part of the move; any other only happened around the same day, so say it may be the reason, never that it is. Windows keeps these records for about two months and does not note every removal.",
+            """{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":60,"description":"How many days back the list of changes goes. Default: 60. The levels are always judged over 60 days."}}}""", WhatChanged, false),
         ("habits", "The user's daily time limits, goals with the last 7 days of progress, and recent focus sessions.", """{"type":"object","properties":{}}""", Habits, false),
         ("set_limit", "Set, change or remove the daily time limit of one app or one category, the same every day: it replaces a limit that differs by day. Sundial warns the user when the time is nearly up and when it is reached.",
             """{"type":"object","required":["minutes_a_day"],"properties":{"app":{"type":"string","description":"The app's name, as screen_time gives it. Give app or category, not both."},"category":{"type":"string","description":"The category's name."},""" + Minutes
@@ -65,7 +66,7 @@ internal static class Mcp
                     ["protocolVersion"] = args?["protocolVersion"] is JsonValue v && v.TryGetValue(out string? asked) && Versions.Contains(asked) ? asked : Versions[0],
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "sundial", ["version"] = typeof(Mcp).Assembly.GetName().Version!.ToString(3) },
-                    ["instructions"] = "Sundial records how this Windows PC is used and how it runs. Everything comes from the PC's local database. Times are minutes; dates and times are the PC's local time."
+                    ["instructions"] = "Sundial records how this Windows PC is used and how it runs. Everything comes from the PC itself: its local database and, for what_changed, the records Windows keeps. Times are minutes; dates and times are the PC's local time."
                         + (changes ? " The user has allowed changes: limits, goals and focus sessions. Make one only when the user asks for it." : " Everything here is read-only."),
                 },
                 "ping" => new JsonObject(),
@@ -83,7 +84,7 @@ internal static class Mcp
             return result == null ? Error(id, -32601, "Method not found: " + method)
                 : new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }.ToJsonString();
         }
-        catch (JsonException) { return Error(id, -32700, "Not a JSON object"); }
+        catch (Exception e) when (e is JsonException or ArgumentException) { return Error(id, -32700, "Not a JSON object"); } // ArgumentException: the same name twice in one object
     }
 
     static string Error(JsonNode? id, int code, string message) =>
@@ -101,7 +102,7 @@ internal static class Mcp
             if (tool.Run == null) throw new ArgumentException($"There is no tool named {name}.");
             text = tool.Run(p?["arguments"] as JsonObject).ToJsonString();
         }
-        catch (Exception e) when (e is ArgumentException or FormatException or InvalidOperationException or SqliteException or IOException)
+        catch (Exception e) // reading Windows' records can fail in many ways, and none of them may end the connection
         {
             (text, failed) = (e.Message, true);
         }
@@ -238,7 +239,37 @@ internal static class Mcp
             from = DateTime.Today.AddDays(1 - days);
         }
         return Arr(Data.AlertHistory(null, 2000).Where(x => x.Time >= from && x.Time < from.AddDays(days))
-            .Select(x => new JsonObject { ["time"] = Time(x.Time), ["kind"] = x.Kind, ["title"] = x.Title, ["detail"] = x.Detail }));
+            .Select(x => new JsonObject { ["time"] = Time(x.Time), ["kind"] = x.Kind, ["title"] = x.Title, ["detail"] = x.Kind == "startup" ? x.Detail[(x.Detail.LastIndexOf('\\') + 1)..] : x.Detail }));
+    }
+
+    static JsonNode WhatChanged(JsonObject? a)
+    {
+        int days = Shifts.History;
+        if (a?["days"] is JsonValue d && (!d.TryGetValue(out days) || days is < 1 or > Shifts.History))
+            throw new ArgumentException($"days must be a whole number from 1 to {Shifts.History}.");
+        try { return ChangesOf(Shifts.Report(DateTime.Today), DateTime.Today.AddDays(1 - days)); }
+        finally { GC.Collect(2, GCCollectionMode.Aggressive); } // about 10 MB, in a process that stays for as long as the AI app is open
+    }
+
+    // Never where a program lives: only its name.
+    public static JsonObject ChangesOf(ChangeReport r, DateTime from, int most = 150)
+    {
+        var (title, note) = Shifts.Verdict(r);
+        var changes = Changes.Fold(r.Timeline.Where(c => c.At >= from).ToList());
+        var o = new JsonObject
+        {
+            ["verdict"] = title, ["note"] = note, ["days_recorded"] = r.Days.Count,
+            ["moved"] = Arr(r.Shifts.Select(s => new JsonObject
+            {
+                ["what"] = s.Metric, ["title"] = s.Title, ["day"] = Day(s.Day), ["usual_before"] = R(s.Before), ["usual_since"] = R(s.After),
+                ["unit"] = s.Unit == "count" ? "count a day" : s.Unit, ["worse"] = s.Worse,
+                ["suspects"] = Arr(s.Suspects.Select(x => new JsonObject { ["name"] = x.Name, ["likely"] = x.Likely, ["why"] = x.Why })),
+            })),
+            ["changes"] = Arr(changes.Take(most).Select(c => new JsonObject
+                { ["time"] = c.DayOnly ? Day(c.At) : Time(c.At), ["kind"] = c.Kind, ["name"] = c.Name, ["detail"] = c.Detail, ["count"] = c.Count })),
+        };
+        if (changes.Count > most) o["older_changes_left_out"] = changes.Count - most;
+        return o;
     }
 
     static JsonNode Habits(JsonObject? a)

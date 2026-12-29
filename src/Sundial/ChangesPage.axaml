@@ -1,0 +1,192 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Sundial.App"
+             x:Class="Sundial.App.ChangesPage"
+             x:DataType="local:ChangesView">
+  <UserControl.Styles>
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+    </Style>
+    <Style Selector="Path.chevron">
+      <Setter Property="Stroke" Value="{DynamicResource Faint}" />
+    </Style>
+    <Style Selector="Path.chevron.open">
+      <Setter Property="RenderTransform" Value="rotate(90deg)" />
+    </Style>
+    <Style Selector="Button.row:pointerover Path.chevron">
+      <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- The scroll bar is always there, so nothing moves sideways when the result arrives. -->
+  <ScrollViewer Margin="0,34,0,0" VerticalScrollBarVisibility="Visible">
+    <StackPanel MaxWidth="1040" Margin="40,6,40,40" Spacing="22">
+
+      <StackPanel>
+        <TextBlock Text="Your PC got worse? See what happened just before" FontWeight="Medium" Foreground="{DynamicResource Muted}" />
+        <TextBlock Text="What changed" FontSize="32" FontWeight="Bold" LetterSpacing="-0.6" />
+      </StackPanel>
+
+      <Border Classes="group" Padding="24,20">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="caption" Text="{Binding Caption}" />
+          <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="Bold" LetterSpacing="-0.4" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="muted" Margin="4,0" TextWrapping="Wrap" IsVisible="{Binding HasReasons}"
+                 Text="Two things happening together is a clue, not proof that one caused the other." />
+
+      <!-- Each level that moved -->
+      <ItemsControl ItemsSource="{Binding Shifts}" IsVisible="{Binding Shifts.Count}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:ShiftCard">
+            <Border Classes="group" Padding="24,20">
+              <StackPanel>
+                <Grid ColumnDefinitions="*,16,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding Levels}" TextWrapping="Wrap"
+                               IsVisible="{Binding Levels, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Way}" Classes.over="{Binding Shift.Worse}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                </Grid>
+                <local:ShiftLine Shift="{Binding Shift}" Height="138" Margin="0,16,0,0"
+                                 Stroke="{DynamicResource Accent}" Line="{DynamicResource Muted}" Track="{DynamicResource Sep}" />
+                <TextBlock Classes="muted" Margin="0,18,0,0" TextWrapping="Wrap" IsVisible="{Binding !Suspects.Count}"
+                           Text="Nothing that Sundial or Windows recorded around that day stands out as the reason." />
+                <ItemsControl ItemsSource="{Binding Suspects}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:SuspectGroup">
+                      <StackPanel Margin="0,18,0,0" Spacing="10">
+                        <TextBlock Classes="caption" Text="{Binding Label}" />
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:SuspectRow">
+                              <Grid ColumnDefinitions="16,12,*">
+                                <Path Data="{Binding Icon}" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0" />
+                                <StackPanel Grid.Column="2" Spacing="1">
+                                  <TextBlock Text="{Binding Name}" FontWeight="Medium" TextWrapping="Wrap" />
+                                  <TextBlock Classes="muted" Text="{Binding Why}" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- Everything that changed -->
+      <Border Classes="group" Padding="24,40" IsVisible="{Binding IsEmpty}">
+        <StackPanel HorizontalAlignment="Center" Spacing="6">
+          <Path Data="M8,2 A6,6 0 1 0 8.01,2 M8,5 L8,8 L10,9.5" Stroke="{DynamicResource Faint}" StrokeThickness="1.2"
+                StrokeLineCap="Round" StrokeJoin="Round" Width="30" Height="32" Stretch="Uniform" HorizontalAlignment="Center" />
+          <TextBlock Text="No changes on record" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" Margin="0,8,0,0" />
+          <TextBlock Classes="muted" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="380" TextWrapping="Wrap"
+                     Text="When a program is installed, updated or crashes, or Windows gets an update or a new driver, it shows up here." />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="22" IsVisible="{Binding HasTimeline}">
+        <TextBlock Classes="muted" Margin="4,0" TextWrapping="Wrap"
+                   Text="Click a change to compare the days before and after it. Windows keeps these records for about two months on most PCs, and doesn't note every removal." />
+        <Border HorizontalAlignment="Left" Background="{DynamicResource Fill}" CornerRadius="8" Padding="2">
+          <StackPanel x:Name="Filters" Orientation="Horizontal" />
+        </Border>
+        <ItemsControl x:Name="Timeline">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:ChangeDay">
+              <StackPanel>
+                <TextBlock Classes="h2" Text="{Binding Label}" />
+                <Border Classes="group" ClipToBounds="True">
+                  <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="local:ChangeRow">
+                        <StackPanel>
+                          <Button Classes="row" Click="OnOpen" AutomationProperties.Name="{Binding Spoken}" ToolTip.Tip="The days before and after">
+                            <Border BorderBrush="{DynamicResource Sep}" BorderThickness="{Binding Separator}" Padding="0,12">
+                              <Grid ColumnDefinitions="32,14,*,16,Auto,14,34,6,12">
+                                <Panel Width="32" Height="32" VerticalAlignment="Top">
+                                  <Border Classes="tint" Classes.over="{Binding IsWarning}" CornerRadius="8" />
+                                  <Path Data="{Binding Icon}" Classes="kind" Classes.over="{Binding IsWarning}"
+                                        StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" />
+                                </Panel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
+                                  <TextBlock Text="{Binding Change.Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                  <TextBlock Classes="muted" FontSize="13" Text="{Binding Change.Detail}" TextWrapping="Wrap"
+                                             IsVisible="{Binding Change.Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="4" Classes="muted" Text="{Binding What}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="6" Classes="muted" Text="{Binding Time}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                <Path Grid.Column="8" Classes="chevron" Classes.open="{Binding IsOpen}" Data="M4,2.5 L7.5,6 L4,9.5" StrokeThickness="1.5"
+                                      StrokeLineCap="Round" StrokeJoin="Round" Width="12" Height="12" VerticalAlignment="Center" />
+                              </Grid>
+                            </Border>
+                          </Button>
+                          <!-- Built when the row is opened -->
+                          <ContentControl Content="{Binding Opened}">
+                            <ContentControl.ContentTemplate>
+                              <DataTemplate x:DataType="local:EffectsView">
+                                <StackPanel Margin="63,2,17,16">
+                                  <Grid ColumnDefinitions="*,72,72,112" IsVisible="{Binding Rows.Count}" Margin="0,0,0,4">
+                                    <TextBlock Classes="muted" Text="The usual levels before and after it" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Classes="caption" Text="BEFORE" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Classes="caption" Text="AFTER" HorizontalAlignment="Right" />
+                                  </Grid>
+                                  <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !Rows.Count}"
+                                             Text="There aren't enough recorded days before and after this to compare them." />
+                                  <ItemsControl ItemsSource="{Binding Rows}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="local:EffectRow">
+                                        <Grid ColumnDefinitions="*,72,72,112" Margin="0,4">
+                                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                          <TextBlock Grid.Column="1" Classes="muted" FontSize="13" Text="{Binding Before}" HorizontalAlignment="Right" />
+                                          <TextBlock Grid.Column="2" Text="{Binding After}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                          <TextBlock Grid.Column="3" Text="{Binding Way}" FontSize="13" Classes.muted="{Binding Same}" Classes.over="{Binding Worse}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                          </ContentControl>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button x:Name="Earlier" Classes="flat" Content="Show earlier" HorizontalAlignment="Center" Padding="20,0" Click="OnEarlier" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

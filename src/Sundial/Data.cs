@@ -970,6 +970,64 @@ public static class Data
         return (list, samples);
     }
 
+    // How the PC ran on each day, for Shifts. Each day is asked for on its own, so SQLite does the counting and hands over a few rows, and a day
+    // is a day when the clocks change. Memory and processor: the level while the PC is quiet, which says more about the PC than an
+    // average, which says what was done with it. A day with less than an hour recorded says too little and is left out.
+    public static List<DayStat> DayStats(DateTime from, DateTime to)
+    {
+        var days = new List<DayStat>();
+        var temps = new List<(int Day, string Kind, string Sensor, int Load, int N, double Sum)>();
+        try
+        {
+            using var db = OpenRead();
+            if (db == null) return days;
+            SqliteCommand Ask(string sql)
+            {
+                var c = db.CreateCommand();
+                c.CommandText = sql;
+                c.Parameters.Add("$from", SqliteType.Integer);
+                c.Parameters.Add("$to", SqliteType.Integer);
+                return c;
+            }
+            const string day = "t_ms >= $from AND t_ms < $to";
+            using var count = Ask($"SELECT COUNT(*) FROM system WHERE {day}");
+            using var mem = Ask($"SELECT mem FROM system WHERE {day} ORDER BY mem LIMIT 1 OFFSET $skip");
+            using var cpu = Ask($"SELECT cpu FROM system WHERE {day} ORDER BY cpu LIMIT 1 OFFSET $skip");
+            mem.Parameters.Add("$skip", SqliteType.Integer);
+            cpu.Parameters.Add("$skip", SqliteType.Integer);
+            using var samples = Ask("SELECT COALESCE(SUM(n), 0) FROM program_samples WHERE hour_ms >= $from AND hour_ms < $to");
+            // Only what is there nearly all day: a game in the evening can't move the level the PC has while it is quiet.
+            using var programs = Ask("""
+                SELECT name, SUM(mem_sum), SUM(cpu_sum) FROM program_hours WHERE hour_ms >= $from AND hour_ms < $to
+                GROUP BY name HAVING COUNT(*) * 4 > 3 * (SELECT COUNT(*) FROM program_samples WHERE hour_ms >= $from AND hour_ms < $to)
+                """);
+            // Load in steps of 5%, of the graphics card for its own temperature and of the processor for the rest. One reading in four will do:
+            // heat changes slowly. CROSS JOIN keeps SQLite from starting with temps, which would read all of them.
+            using var heat = Ask("""
+                SELECT t.kind, t.sensor, MIN(CAST(20 * CASE t.kind WHEN 'gpu' THEN s.gpu ELSE s.cpu END AS INT), 19), COUNT(*), SUM(t.c)
+                FROM system s CROSS JOIN temps t ON t.t_ms = s.t_ms WHERE s.t_ms >= $from AND s.t_ms < $to AND s.t_ms / 30000 % 4 = 0
+                AND t.kind <> 'drive' AND (t.kind = 'cpu' OR s.gpu IS NOT NULL) GROUP BY 1, 2, 3
+                """);
+            for (var d = from.Date; d < to; d = d.AddDays(1))
+            {
+                foreach (var c in new[] { count, mem, cpu, samples, programs, heat }) (c.Parameters["$from"].Value, c.Parameters["$to"].Value) = (Ms(d), Ms(d.AddDays(1)));
+                int n = Convert.ToInt32(count.ExecuteScalar());
+                if (n < 120) continue;
+                (mem.Parameters["$skip"].Value, cpu.Parameters["$skip"].Value) = (n / 4, n / 10);
+                double quietMem = (double)mem.ExecuteScalar()!, quietCpu = (double)cpu.ExecuteScalar()!, over = Math.Max(1, Convert.ToDouble(samples.ExecuteScalar()));
+                var use = new Dictionary<string, (double, double)>(StringComparer.OrdinalIgnoreCase);
+                using (var r = programs.ExecuteReader()) while (r.Read()) use[r.GetString(0)] = (r.GetDouble(1) / over, r.GetDouble(2) / over);
+                using (var r = heat.ExecuteReader()) while (r.Read()) temps.Add((days.Count, r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetDouble(4)));
+                days.Add(new(d, n, quietMem, quietCpu, null, null, use));
+            }
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode == 1) { } // no such table: nothing recorded yet. Anything else is for the page to tell.
+        // One sensor of each kind, the one read most: two can't be put in one line.
+        Dictionary<int, double> Level(string kind) => Shifts.SameLoad(temps.Where(t => t.Kind == kind).GroupBy(t => t.Sensor).MaxBy(g => g.Sum(t => t.N))?.Select(t => (t.Day, t.Load, t.N, t.Sum)).ToList() ?? []);
+        Dictionary<int, double> gpuTemp = Level("gpu"), cpuTemp = Level("cpu");
+        return days.Select((d, i) => d with { GpuTemp = gpuTemp.TryGetValue(i, out var g) ? g : null, CpuTemp = cpuTemp.TryGetValue(i, out var c) ? c : null }).ToList();
+    }
+
     public static SystemDay SummarizeSystem(DateTime day, List<(DateTime T, double Cpu, double Mem, double? Gpu)> raw)
     {
         var points = raw.GroupBy(s => (int)((s.T - day.Date).TotalMinutes / 5))

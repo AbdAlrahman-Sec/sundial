@@ -54,6 +54,7 @@ The pictures show made-up data.
 
 **This PC**
 - **System:** CPU, memory, GPU and temperatures over time, and per program. Running programs can be closed from here with the **×** button (Sundial asks the app to close first, so you can save your work). **Find out why** answers "why is my PC slow?": it watches the processor, memory, disk, graphics card and heat for 8 seconds, looks for apps that stopped responding, and names what is holding the PC back, with a button to quit it. On a laptop it also shows the battery: its charge, its health compared with new, and which apps were in front while it drained.
+- **What changed:** answers "my PC got worse, what happened?". Sundial learns the usual level of this PC's memory, processor, temperature and crashes from its own history, and shows the day one of them moved and stayed there, with what may be behind it: **likely** when a program was measured to grow with it, or only something that happened around the same time. Below it, the installs, updates, drivers, new startup programs and crashes of the last 60 days, grouped by day. Click one to compare the days before and after it. Two things happening together is a clue, not proof. Windows keeps these records for about two months on most PCs, and doesn't note every program that is removed.
 - **Startup:** every program that opens with Windows, with a switch for each. Turning one off doesn't remove it, and Task Manager shows the same choice. Microsoft Store apps, and programs set up for everyone on the PC, are changed in Windows Settings.
 - **Test:** how a game or app runs on this PC: CPU, graphics card, memory, temperatures and FPS while you use it, and what held it back. Past tests show each one's frame rate and how it moved since that app's test before.
 - **Network:** why the internet is slow. One click checks your Wi-Fi signal, your router and your provider, runs a speed test, and says which of them is the weak link. Below it, every program that is connected right now, and with **Show speeds** how much each one is downloading and uploading, and how much data it has moved since you turned that on. The check takes about 25 seconds and talks to Cloudflare's public speed test (up to 600 MB on a fast line); nothing about you or your apps is sent.
@@ -110,7 +111,7 @@ Limits always fire at the exact time you set.
 
 ## Connect an AI app (MCP)
 
-Sundial can answer an AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.io), such as Claude, so you can ask it things like "where did my week go?", "what was heating my PC yesterday?" or "how often did I go over my limits?".
+Sundial can answer an AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.io), such as Claude, so you can ask it things like "where did my week go?", "what was heating my PC yesterday?", "what changed before my PC got slow?" or "how often did I go over my limits?".
 
 Nothing is connected until you do it yourself. Add Sundial to your AI app as a local server that runs `Sundial.exe --mcp`:
 
@@ -126,12 +127,13 @@ Nothing is connected until you do it yourself. Add Sundial to your AI app as a l
 |---|---|
 | `screen_time` | Minutes per day, app, website and category, for the days you ask about |
 | `pc_health` | Processor, memory and graphics card load, temperatures, and the programs that used the most |
+| `what_changed` | The days this PC's usual levels moved, what may be behind it, and the installs, updates, drivers, startup programs and crashes of up to 60 days |
 | `alerts` | The alerts Sundial showed you |
 | `habits` | Your limits, your goals with the last 7 days, and recent focus sessions |
 
 - **It only reads, unless you say otherwise.** Connected as above, it cannot change a limit, a setting or any data.
 - **It runs only while the AI app keeps it open**, shows no window, and makes no internet connection of its own.
-- **What the AI app reads leaves your PC:** it goes to whoever runs that AI. That is app and website names with their times, never page titles or addresses, which Sundial doesn't keep.
+- **What the AI app reads leaves your PC:** it goes to whoever runs that AI. That is app and website names with their times, how the PC ran, and with `what_changed` the programs, updates and drivers that were installed or removed and what crashed. Never page titles or addresses, which Sundial doesn't keep, and never a program's full path.
 
 **Letting it change things.** Add `--allow-changes` after `--mcp` (in the settings file: `"args": ["--mcp", "--allow-changes"]`) and the AI app can also do these, so you can say "limit Chat to 45 minutes a day" or "start a 25-minute focus session without Chat":
 
@@ -150,9 +152,9 @@ Two programs, so the part that is always running stays tiny:
 | Program | What it does | Runs |
 |---|---|---|
 | `Sundial.Agent` | Tray icon. Tracks the app in front (event-driven, no polling), skips idle/locked/sleep time, saves to SQLite once a minute, extracts each app's icon, enforces limits, blocks and focus, watches the PC for the alerts above, and draws the stats overlay. Raw Win32, no UI framework. | Always, about 20 MB private memory and well under 0.1% CPU |
-| `Sundial` | The dashboard (Avalonia). Reads the same database. | Only while its window is open |
+| `Sundial` | The dashboard (Avalonia). Reads the same database, and for **What changed** the records Windows keeps anyway, only when you open that page or an AI app asks what changed. | Only while its window is open |
 
-Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). Only program paths, names and icons are stored, never window titles.
+Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). Only program paths, names and icons are stored, never window titles. **What changed** stores nothing: it reads Windows' own records each time.
 
 ## Build and run
 
@@ -174,7 +176,7 @@ Releases are not signed yet, which is why Windows shows the *"Windows protected 
 
 - **Build:** each download (the Setup program and the zip) is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
 - **Committers, reviewers and approvers:** [AbdAlrahman-Sec](https://github.com/AbdAlrahman-Sec).
-- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC. Separately, if you add Sundial to an AI app yourself (see [Connect an AI app](#connect-an-ai-app-mcp)), that app can read your usage from it.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Two features do, each only when you click it: the **Network** page's connection check, which talks to Cloudflare's public speed test, and **Check for updates** in Settings, which asks GitHub for the number of the latest release and sends nothing about you or your PC. Separately, if you add Sundial to an AI app yourself (see [Connect an AI app](#connect-an-ai-app-mcp)), that app can read from it how you use this PC, how the PC runs and what changed on it.
 
 ## License
 

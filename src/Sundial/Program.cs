@@ -155,10 +155,10 @@ internal static class SelfTest
         Check(Rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""").Contains("\"protocolVersion\":\"2025-03-26\"")
               && Rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}""").Contains("\"protocolVersion\":\"2025-11-25\"")
               && Rpc("""{"jsonrpc":"2.0","method":"notifications/initialized"}""") == ""
-              && Rpc("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""") is var list && list.Contains("\"id\":\"a\"") && list.Contains("\"name\":\"screen_time\"") && list.Contains("\"readOnlyHint\":true")
+              && Rpc("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""") is var list && list.Contains("\"id\":\"a\"") && list.Contains("\"name\":\"screen_time\"") && list.Contains("\"name\":\"what_changed\"") && list.Contains("\"readOnlyHint\":true")
               && Rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_everything"}}""").Contains("\"isError\":true")
               && Rpc("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screen_time","arguments":{"days":500}}}""").Contains("\"isError\":true")
-              && Rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/list"}""").Contains("-32601") && Rpc("not json").Contains("-32700"));
+              && Rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/list"}""").Contains("-32601") && Rpc("not json").Contains("-32700") && Rpc("""{"id":1,"id":2,"method":"ping"}""").Contains("-32700"));
         // Change tools exist only when allowed, and refuse what they can't make sense of before touching anything.
         string Chg(string line) => Mcp.Answer(line, changes: true) ?? "";
         const string limit = """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"set_limit","arguments":""";
@@ -172,6 +172,17 @@ internal static class SelfTest
         var d1 = new DateTime(2026, 3, 10);
         Check(Mcp.Range(null, d1) == (d1, 1)
               && Mcp.Range(System.Text.Json.Nodes.JsonNode.Parse("""{"from":"2026-03-01","days":7}""")!.AsObject(), d1) == (new DateTime(2026, 3, 1), 7));
+
+        // What changed: the words on the page, a chart that keeps a small move small, and an answer for AI apps that is cut to size and never says where a program lives.
+        var driver = new Change(d1, "driver", "Graphics", "1.2", Folder: @"C:\Secret", DayOnly: true);
+        var moved = new Shift("memory", "Memory use went up", "percent", d1, 40, 44, true, [(d1.AddDays(-1), 40), (d1, 44)], [new("Chat", "It grew.", true)]);
+        Check(ChangesPage.What(driver) == "New driver" && ChangesPage.What(driver with { Kind = "crash", Count = 3 }) == "Crashed 3 times" && ChangesPage.What(driver with { Kind = "crash", Count = 2 }) == "Crashed twice"
+              && ChangesPage.Value(58.3, "percent") == "58%" && ChangesPage.Value(61.8, "celsius") == "62°C" && ChangesPage.Value(0.14, "count") == "0.1"
+              && ShiftLine.Range(moved) == (32, 52) && ShiftLine.Range(moved with { Unit = "count", Before = 0, After = 4 }) == (0, 44));
+        var told = Mcp.ChangesOf(new([], 14, [moved], [new(d1.AddHours(9), "crash", "Chat", "", "chat.exe", Count: 3), driver, driver with { At = d1.AddDays(-1) }, driver with { At = d1.AddDays(-9) }]), d1.AddDays(-1), most: 2);
+        Check((int?)told["older_changes_left_out"] == 1 && told["changes"] is JsonArray { Count: 2 } rows && (string?)rows[0]!["time"] == "2026-03-10 09:00" && (string?)rows[1]!["time"] == "2026-03-10"
+              && (string?)told["moved"]![0]!["suspects"]![0]!["name"] == "Chat" && !told.ToJsonString().Contains("Secret")
+              && Rpc("""{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"what_changed","arguments":{"days":61}}}""").Contains("from 1 to 60"));
 
         Check(TestPage.FpsNote(72.4, 64) == "72 fps · up 8" && TestPage.FpsNote(60, 71.2) == "60 fps · down 11" && TestPage.FpsNote(60.2, 59.9) == "60 fps · same as before"
               && TestPage.FpsNote(90, null) == "90 fps" && TestPage.FpsNote(null, 60) == ""
@@ -216,6 +227,8 @@ internal static class SelfTest
               && new DayLine { Unit = "celsius" }.Label(0.5) == "60°" && new DayLine().Label(0.42) == "42%");
 
         Check(Quit.Check());
+        Check(Changes.Check());
+        Check(Shifts.Check());
 
         Check(Data.Csv("Zen") == "Zen" && Data.Csv("a, \"b\"") == "\"a, \"\"b\"\"\"");
 

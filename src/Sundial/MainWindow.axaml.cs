@@ -68,7 +68,7 @@ public partial class MainWindow : Window
     }
 
     string _page = "day";
-    bool Editing => _page is "settings" or "alertsettings" or "startup"; // pages with inputs: no timed reloads under the cursor
+    bool Editing => _page is "settings" or "alertsettings" or "startup" or "changes"; // no timed reloads: pages with inputs, and the one that reads Windows' logs
 
     void OnWelcomeStartup(object? sender, RoutedEventArgs e)
     {
@@ -101,6 +101,7 @@ public partial class MainWindow : Window
         AppsPage.IsVisible = page == "apps";
         CategoriesPage.IsVisible = page == "categories";
         SystemPage.IsVisible = page == "system";
+        ChangesPage.IsVisible = page == "changes";
         StartupPage.IsVisible = page == "startup";
         LimitsPage.IsVisible = page == "limits";
         BlocksPage.IsVisible = page == "blocks";
@@ -127,6 +128,7 @@ public partial class MainWindow : Window
             case "apps": AppsPage.Load(); break;
             case "categories": CategoriesPage.Load(); break;
             case "system": SystemPage.Load(); break;
+            case "changes": ChangesPage.Load(); break;
             case "startup": StartupPage.Load(); break;
             case "limits": LimitsPage.Load(); break;
             case "blocks": BlocksPage.Load(); break;
