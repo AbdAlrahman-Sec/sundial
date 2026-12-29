@@ -11,8 +11,8 @@ What differs, all decided by `Package.IsStore` in [Package.cs](../../src/Sundial
 
 ## Sending it in
 
-1. Open an individual developer account at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) and reserve the name.
-2. Copy the package name, publisher and publisher display name from Partner Center into [AppxManifest.xml](AppxManifest.xml). Change `CN=Sundial test` in the release workflow to the same publisher.
-3. Run the workflow and upload `Sundial-Store.msix` from its artifact.
-4. Privacy policy: the address of the main README's *Signing and privacy* section.
-5. Why it uses `runFullTrust`: it is a desktop program that sees which window is in front, reads the PC's sensors and shows an icon by the clock.
+The name **Sundial: PC Monitor** is reserved in [Partner Center](https://partner.microsoft.com/dashboard/products/9N4R9T916BWP/overview) until the end of March 2027 (plain "Sundial" was taken), and [AppxManifest.xml](AppxManifest.xml) holds its identity.
+
+1. Run the release workflow and upload `Sundial-Store.msix` from its artifact.
+2. Privacy policy: the address of the main README's *Signing and privacy* section.
+3. Why it uses `runFullTrust`: it is a desktop program that sees which window is in front, reads the PC's sensors and shows an icon by the clock.

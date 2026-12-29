@@ -96,12 +96,12 @@ jobs:
           function Check($ok, $what) { if ($ok) { "ok: $what" } else { "FAILED: $what"; $script:failed += $what } }
           function Wait($sec, [scriptblock]$until) { for ($i = 0; $i -lt $sec * 2 -and -not (& $until); $i++) { Start-Sleep -Milliseconds 500 }; [bool](& $until) }
           function AgentIn($package) { [bool](Get-Process Sundial.Agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*\$package\*" }) }
-          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Sundial test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+          $m = [xml](Get-Content store\AppxManifest.xml -Raw)
+          $id = $m.Package.Identity
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
           Export-Certificate -Cert $cert -FilePath test.cer | Out-Null
           Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Copy-Item pub\Sundial-Store.msix first.msix
-          $m = [xml](Get-Content store\AppxManifest.xml -Raw)
-          $id = $m.Package.Identity
           $v = [version]$id.Version
           $id.Version = "$($v.Major).$($v.Minor).$($v.Build + 1).0"
           $m.Save("$PWD\store\AppxManifest.xml")
