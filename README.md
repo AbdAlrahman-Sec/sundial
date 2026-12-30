@@ -10,19 +10,25 @@ Sundial in 83 seconds, with made-up data. There is a narrator, and the player st
 
 ## Install
 
-For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside the download.
+For Windows 10 and 11 (64-bit). Nothing else needs installing: .NET comes inside.
 
-1. Download **Sundial-Setup.exe** from the [latest release](../../releases/latest) and open it. Windows may say *"Windows protected your PC"* because the app isn't signed: click **More info**, then **Run anyway**.
+**[Get Sundial from the Microsoft Store](https://apps.microsoft.com/detail/9N4R9T916BWP)** (free, listed as *Sundial: PC Monitor*). This is the easiest way: Microsoft signs it, so Windows shows no warning, and the Store keeps it up to date. It records nothing until you say what it may record.
+
+If you already have the download from this page, uninstall that first, because only one of the two can record. Your history is copied over when the Store version first opens.
+
+**Or download it here:**
+
+1. Download **Sundial-Setup.exe** from the [latest release](../../releases/latest) and open it. Windows may say *"Windows protected your PC"* because this download isn't signed: click **More info**, then **Run anyway**.
 2. Setup installs for you only, so it doesn't ask for admin permission. Leave **Start Sundial when I sign in to Windows** ticked.
 3. Sundial starts and its dashboard opens. From then on its icon sits by the clock (it may be under the **^** arrow): left-click it for the dashboard, right-click it for today at a glance.
 
 **Without Setup:** download **Sundial.zip** instead and unzip it somewhere it can stay, for example `Documents\Sundial` (not straight from the zip: Windows runs it from a temporary folder that gets cleaned up). Open **Sundial.Agent.exe**, and turn on **Open at sign-in** in **Settings**.
 
-Two things ask for admin permission, because Windows only tells admin programs: the **Test** page, to count a game's frame rate, and **Show speeds** on the **Network** page, to see how much each app downloads and uploads. Say no and everything else still works.
+Two things in the download ask for admin permission, because Windows only tells admin programs: the **Test** page, to count a game's frame rate, and **Show speeds** on the **Network** page, to see how much each app downloads and uploads. Say no and everything else still works. The Store version leaves these two out, because the Store doesn't accept apps that need admin permission.
 
-**Update:** **Settings → Check for updates** tells you when there is a newer version (it asks GitHub only when you press it). To install one, run the new **Sundial-Setup.exe**: it closes Sundial, replaces it and starts it again. With the zip: quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept either way.
+**Update:** the Store version is updated by the Microsoft Store. In the download, **Settings → Check for updates** tells you when there is a newer version (it asks GitHub only when you press it). To install one, run the new **Sundial-Setup.exe**: it closes Sundial, replaces it and starts it again. With the zip: quit Sundial (right-click the icon, then **⋯** → **Quit Sundial**), replace the folder's files with the new zip's, and open `Sundial.Agent.exe` again. Your data is kept either way.
 
-**Uninstall:** in Windows' **Settings → Apps → Installed apps**, find Sundial and choose **Uninstall**. With the zip: turn off **Open at sign-in**, quit Sundial, then delete its folder; to remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. Your data stays either way: to remove it too, delete `%LOCALAPPDATA%\Sundial`.
+**Uninstall:** in Windows' **Settings → Apps → Installed apps**, find Sundial and choose **Uninstall**. With the zip: turn off **Open at sign-in**, quit Sundial, then delete its folder; to remove its notification registration too, delete `HKCU\Software\Classes\AppUserModelId\Sundial` and `HKCU\Software\Classes\sundial`. The download leaves your data in place: to remove it too, delete `%LOCALAPPDATA%\Sundial`. **Uninstalling the Store version deletes its data with it.**
 
 ## The dashboard
 
@@ -154,7 +160,7 @@ Two programs, so the part that is always running stays tiny:
 | `Sundial.Agent` | Tray icon. Tracks the app in front (event-driven, no polling), skips idle/locked/sleep time, saves to SQLite once a minute, extracts each app's icon, enforces limits, blocks and focus, watches the PC for the alerts above, and draws the stats overlay. Raw Win32, no UI framework. | Always, about 20 MB private memory and well under 0.1% CPU |
 | `Sundial` | The dashboard (Avalonia). Reads the same database, and for **What changed** the records Windows keeps anyway, only when you open that page or an AI app asks what changed. | Only while its window is open |
 
-Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`). It holds app and website names with their times, how the PC ran, alerts and your settings, never window titles or web addresses. [PRIVACY.md](PRIVACY.md) lists everything. **What changed** stores nothing: it reads Windows' own records each time.
+Data lives in `%LOCALAPPDATA%\Sundial\` (`sundial.db`, `icons\`), or in the app's own package folder for the Store version. It holds app and website names with their times, how the PC ran, alerts and your settings, never window titles or web addresses. [PRIVACY.md](PRIVACY.md) lists everything. **What changed** stores nothing: it reads Windows' own records each time.
 
 ## Build and run
 
@@ -172,7 +178,7 @@ Self-checks: `Sundial.Agent.exe --selftest` and `Sundial.exe --selftest` (exit c
 
 ## Signing and privacy
 
-Releases are not signed, which is why Windows shows the *"Windows protected your PC"* notice the first time.
+Microsoft signs the Store version. The downloads on this page are not signed, which is why Windows shows the *"Windows protected your PC"* notice the first time.
 
 - **Build:** each download (the Setup program and the zip) is built from this repository by [GitHub Actions](.github/workflows/release.yml), on GitHub's own machines.
 - **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The [privacy policy](PRIVACY.md) says what it records, where that is kept, and the three things that leave the PC, each only when you ask for it: the connection check, the check for updates, and an AI app you connect yourself.
